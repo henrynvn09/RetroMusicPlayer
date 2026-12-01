@@ -66,7 +66,12 @@ class AdaptivePlaybackControlsFragment :
     }
 
     private fun updateSong() {
-        if (PreferenceUtil.isSongInfo) {
+        val badge = code.name.monkey.retromusic.helper.ImportedQueueTracker.activeItem()?.progressBadge()
+        if (!badge.isNullOrBlank()) {
+            val base = if (PreferenceUtil.isSongInfo) getSongInfo(MusicPlayerRemote.currentSong) else ""
+            binding.songInfo.text = if (base.isNotBlank()) "$badge • $base" else badge
+            binding.songInfo.show()
+        } else if (PreferenceUtil.isSongInfo) {
             binding.songInfo.text = getSongInfo(MusicPlayerRemote.currentSong)
             binding.songInfo.show()
         } else {

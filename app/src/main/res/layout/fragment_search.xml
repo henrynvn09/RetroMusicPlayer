@@ -110,21 +110,24 @@
                     style="@style/SearchChipStyle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/album_artist" />
+                    android:text="@string/album_artist"
+                    android:visibility="gone" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chip_genres"
                     style="@style/SearchChipStyle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/genres" />
+                    android:text="@string/genres"
+                    android:visibility="gone" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chip_playlists"
                     style="@style/SearchChipStyle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/playlists" />
+                    android:text="@string/playlists"
+                    android:visibility="gone" />
             </com.google.android.material.chip.ChipGroup>
 
         </HorizontalScrollView>

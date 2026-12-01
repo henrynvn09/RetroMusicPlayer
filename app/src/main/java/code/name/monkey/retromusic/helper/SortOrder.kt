@@ -47,6 +47,9 @@ class SortOrder {
 
         companion object {
 
+            /* Album sort order by last played */
+            const val ALBUM_LAST_PLAYED = "album_last_played"
+
             /* Album sort order A-Z */
             const val ALBUM_A_Z = MediaStore.Audio.Albums.DEFAULT_SORT_ORDER
 

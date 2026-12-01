@@ -4,6 +4,7 @@ import androidx.room.Room
 import code.name.monkey.retromusic.auto.AutoMusicProvider
 import code.name.monkey.retromusic.cast.RetroWebServer
 import code.name.monkey.retromusic.db.MIGRATION_23_24
+import code.name.monkey.retromusic.db.MIGRATION_24_25
 import code.name.monkey.retromusic.db.RetroDatabase
 import code.name.monkey.retromusic.fragments.LibraryViewModel
 import code.name.monkey.retromusic.fragments.albums.AlbumDetailsViewModel
@@ -41,7 +42,7 @@ private val roomModule = module {
 
     single {
         Room.databaseBuilder(androidContext(), RetroDatabase::class.java, "playlist.db")
-            .addMigrations(MIGRATION_23_24)
+            .addMigrations(MIGRATION_23_24, MIGRATION_24_25)
             .build()
     }
 
@@ -55,6 +56,10 @@ private val roomModule = module {
 
     factory {
         get<RetroDatabase>().historyDao()
+    }
+
+    factory {
+        get<RetroDatabase>().importedAlbumDao()
     }
 
     single {
@@ -84,7 +89,16 @@ private val mainModule = module {
 }
 private val dataModule = module {
     single {
+        ImportedAlbumRepository(
+            androidContext(),
+            get(),
+            get(),
+        )
+    }
+
+    single {
         RealRepository(
+            get(),
             get(),
             get(),
             get(),
@@ -138,7 +152,8 @@ private val dataModule = module {
             get(),
             get(),
             get(),
-            get()
+            get(),
+            get(),
         )
     }
     single {

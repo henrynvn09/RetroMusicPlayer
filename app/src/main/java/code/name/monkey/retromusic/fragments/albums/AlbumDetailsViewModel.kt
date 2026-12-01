@@ -1,70 +1,102 @@
-/*
- * Copyright (c) 2020 Hemanth Savarla.
- *
- * Licensed under the GNU General Public License v3
- *
- * This is free software: you can redistribute it and/or modify it
- * under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
- *
- * This software is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
- * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
- * See the GNU General Public License for more details.
- *
- */
 package code.name.monkey.retromusic.fragments.albums
 
-import androidx.lifecycle.*
+import android.content.Context
+import androidx.core.net.toUri
+import androidx.lifecycle.LiveData
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import code.name.monkey.retromusic.db.AlbumStructureDraftNode
+import code.name.monkey.retromusic.db.ImportedAlbumWithDetails
+import code.name.monkey.retromusic.db.ImportedTrackEntryEntity
+import code.name.monkey.retromusic.helper.FolderSafHelper
 import code.name.monkey.retromusic.interfaces.IMusicServiceEventListener
-import code.name.monkey.retromusic.model.Album
-import code.name.monkey.retromusic.model.Artist
-import code.name.monkey.retromusic.network.Result
-import code.name.monkey.retromusic.network.model.LastFmAlbum
 import code.name.monkey.retromusic.repository.RealRepository
+import code.name.monkey.retromusic.repository.RealSongRepository
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.inject
 
 class AlbumDetailsViewModel(
     private val repository: RealRepository,
-    private val albumId: Long
-) : ViewModel(), IMusicServiceEventListener {
-    private val albumDetails = MutableLiveData<Album>()
+    private val albumId: Long,
+) : ViewModel(), IMusicServiceEventListener, KoinComponent {
+
+    private val songRepository: RealSongRepository by inject()
+    private val importedRepo get() = repository.importedAlbumRepository
+
+    val albumDetails: LiveData<ImportedAlbumWithDetails?> =
+        importedRepo.observeAlbumWithDetails(albumId)
 
     init {
-        fetchAlbum()
+        syncFromManifest(force = false)
     }
 
-    private fun fetchAlbum() {
+    fun syncFromManifest(force: Boolean) {
         viewModelScope.launch(IO) {
-            albumDetails.postValue(repository.albumByIdAsync(albumId))
+            importedRepo.syncExternalManifestIfChanged(albumId, force = force)
         }
     }
 
-    fun getAlbum(): LiveData<Album> = albumDetails
-
-    fun getArtist(artistId: Long): LiveData<Artist> = liveData(IO) {
-        val artist = repository.artistById(artistId)
-        emit(artist)
+    suspend fun saveStructure(
+        newName: String,
+        nodes: List<AlbumStructureDraftNode>,
+        forceOverwriteBrokenManifest: Boolean = false,
+    ): Boolean = withContext(IO) {
+        importedRepo.saveAlbumEdits(
+            albumId = albumId,
+            newName = newName,
+            nodes = nodes,
+            forceOverwriteBrokenManifest = forceOverwriteBrokenManifest
+        )
     }
 
-    fun getAlbumArtist(artistName: String): LiveData<Artist> = liveData(IO) {
-        val artist = repository.albumArtistByName(artistName)
-        emit(artist)
-    }
-
-    fun getAlbumInfo(album: Album): LiveData<Result<LastFmAlbum>> = liveData(IO) {
-        emit(Result.Loading)
-        emit(repository.albumInfo(album.artistName, album.title))
-    }
-
-    fun getMoreAlbums(artist: Artist): LiveData<List<Album>> = liveData(IO) {
-        artist.albums.filter { item -> item.id != albumId }.let { albums ->
-            if (albums.isNotEmpty()) emit(albums)
+    fun toggleGroupCollapsed(groupId: Long, collapsed: Boolean) {
+        viewModelScope.launch(IO) {
+            importedRepo.toggleGroupCollapsed(groupId, collapsed)
         }
+    }
+
+    fun recordPlayed() {
+        viewModelScope.launch(IO) {
+            importedRepo.recordAlbumPlayed(albumId)
+        }
+    }
+
+    suspend fun resolvePickedFolderItems(
+        context: Context,
+        folderUri: String,
+        pickedPaths: List<String>,
+        pickedSubfolders: List<String>,
+    ): Pair<List<ImportedTrackEntryEntity>, List<Pair<String, List<ImportedTrackEntryEntity>>>> =
+        withContext(IO) {
+            val snap = FolderSafHelper.scanFolder(
+                context = context,
+                treeUri = folderUri.toUri(),
+                songRepository = songRepository,
+                includeSubfolders = true
+            )
+            val audioByPath = snap.allAudioFiles.associateBy { it.relativePath }
+            val resolvedTracks = pickedPaths.mapNotNull { path ->
+                audioByPath[path]?.let { FolderSafHelper.toTrackEntryEntity(albumId, it, 1) }
+            }
+            val resolvedSubfolderGroups = pickedSubfolders.mapNotNull { prefix ->
+                val sub = snap.subfolders.firstOrNull { it.relativePrefix == prefix } ?: return@mapNotNull null
+                val tracks = snap.allAudioFiles
+                    .filter { it.relativePath.startsWith("$prefix/") }
+                    .map { FolderSafHelper.toTrackEntryEntity(albumId, it, 1) }
+                if (tracks.isEmpty()) null else sub.name to tracks
+            }
+            resolvedTracks to resolvedSubfolderGroups
+        }
+
+    suspend fun removeAlbum(deleteManifestOnDisk: Boolean) = withContext(IO) {
+        importedRepo.removeImportedAlbum(albumId, deleteManifestOnDisk)
     }
 
     override fun onMediaStoreChanged() {
-        fetchAlbum()
+        syncFromManifest(force = false)
     }
 
     override fun onServiceConnected() {}

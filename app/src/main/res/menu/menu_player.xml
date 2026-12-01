@@ -55,11 +55,13 @@
     <item
         android:id="@+id/action_add_to_playlist"
         android:orderInCategory="5"
-        android:title="@string/action_add_to_playlist" />
+        android:title="@string/action_add_to_playlist"
+        android:visible="false" />
     <item
         android:id="@+id/action_save_playing_queue"
         android:orderInCategory="6"
         android:title="@string/action_save_playing_queue"
+        android:visible="false"
         app:showAsAction="never" />
     <item
         android:id="@+id/action_share"

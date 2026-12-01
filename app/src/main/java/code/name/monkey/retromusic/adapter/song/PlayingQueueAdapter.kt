@@ -59,6 +59,13 @@ class PlayingQueueAdapter(
         super.onBindViewHolder(holder, position)
         val song = dataSet[position]
         holder.time?.text = MusicUtil.getReadableDurationString(song.duration)
+        val badge = code.name.monkey.retromusic.helper.ImportedQueueTracker
+            .itemAt(position, song)
+            ?.progressBadge()
+        if (!badge.isNullOrBlank()) {
+            val base = holder.text?.text?.toString().orEmpty()
+            holder.text?.text = if (base.isNotBlank()) "$base • $badge" else badge
+        }
         if (holder.itemViewType == HISTORY || holder.itemViewType == CURRENT) {
             setAlpha(holder, 0.5f)
         }

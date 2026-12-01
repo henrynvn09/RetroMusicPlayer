@@ -58,7 +58,7 @@ object RetroGlideExtension {
     }
 
     private fun getSongModel(song: Song, ignoreMediaStore: Boolean): Any {
-        return if (ignoreMediaStore) {
+        return if (ignoreMediaStore || song.albumId <= 0L || song.data.startsWith("content://")) {
             AudioFileCover(song.data)
         } else {
             getMediaStoreAlbumCoverUri(song.albumId)
@@ -67,6 +67,13 @@ object RetroGlideExtension {
 
     fun getSongModel(song: Song): Any {
         return getSongModel(song, PreferenceUtil.isIgnoreMediaStoreArtwork)
+    }
+
+    fun getAlbumCoverModel(album: code.name.monkey.retromusic.model.Album): Any {
+        if (!album.coverUri.isNullOrBlank()) {
+            return android.net.Uri.parse(album.coverUri)
+        }
+        return getSongModel(album.safeGetFirstSong())
     }
 
     fun getArtistModel(artist: Artist): Any {

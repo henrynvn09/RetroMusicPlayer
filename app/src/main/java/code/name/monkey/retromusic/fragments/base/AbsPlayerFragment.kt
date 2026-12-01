@@ -171,13 +171,7 @@ abstract class AbsPlayerFragment(@LayoutRes layout: Int) : AbsMusicServiceFragme
             }
 
             R.id.action_go_to_album -> {
-                //Hide Bottom Bar First, else Bottom Sheet doesn't collapse fully
-                mainActivity.setBottomNavVisibility(false)
-                mainActivity.collapsePanel()
-                requireActivity().findNavController(R.id.fragment_container).navigate(
-                    R.id.albumDetailsFragment,
-                    bundleOf(EXTRA_ALBUM_ID to song.albumId)
-                )
+                goToAlbum(requireActivity())
                 return true
             }
 
@@ -437,20 +431,59 @@ fun goToArtist(activity: Activity) {
 
 fun goToAlbum(activity: Activity) {
     if (activity !is MainActivity) return
-    val song = MusicPlayerRemote.currentSong
-    activity.apply {
-        currentFragment(R.id.fragment_container)?.exitTransition = null
-
-        //Hide Bottom Bar First, else Bottom Sheet doesn't collapse fully
-        setBottomNavVisibility(false)
-        if (getBottomSheetBehavior().state == BottomSheetBehavior.STATE_EXPANDED) {
-            collapsePanel()
+    val activeImportedAlbumId =
+        code.name.monkey.retromusic.helper.ImportedQueueTracker.activeItem()?.albumId
+    if (activeImportedAlbumId != null && activeImportedAlbumId > 0L) {
+        activity.apply {
+            currentFragment(R.id.fragment_container)?.exitTransition = null
+            setBottomNavVisibility(false)
+            if (getBottomSheetBehavior().state == BottomSheetBehavior.STATE_EXPANDED) {
+                collapsePanel()
+            }
+            findNavController(R.id.fragment_container).navigate(
+                R.id.albumDetailsFragment,
+                bundleOf(EXTRA_ALBUM_ID to activeImportedAlbumId)
+            )
         }
+        return
+    }
 
-        findNavController(R.id.fragment_container).navigate(
-            R.id.albumDetailsFragment,
-            bundleOf(EXTRA_ALBUM_ID to song.albumId)
-        )
+    val song = MusicPlayerRemote.currentSong
+    activity.lifecycleScope.launch(IO) {
+        val matching =
+            activity.get<RealRepository>().importedAlbumRepository.importedAlbumsContainingSong(song)
+        withContext(Main) {
+            when {
+                matching.size == 1 -> {
+                    activity.currentFragment(R.id.fragment_container)?.exitTransition = null
+                    activity.setBottomNavVisibility(false)
+                    if (activity.getBottomSheetBehavior().state == BottomSheetBehavior.STATE_EXPANDED) {
+                        activity.collapsePanel()
+                    }
+                    activity.findNavController(R.id.fragment_container).navigate(
+                        R.id.albumDetailsFragment,
+                        bundleOf(EXTRA_ALBUM_ID to matching.first().id)
+                    )
+                }
+                matching.size > 1 -> {
+                    val titles = matching.map { it.title }.toTypedArray()
+                    com.google.android.material.dialog.MaterialAlertDialogBuilder(activity)
+                        .setTitle(R.string.action_go_to_album)
+                        .setItems(titles) { _, which ->
+                            activity.currentFragment(R.id.fragment_container)?.exitTransition = null
+                            activity.setBottomNavVisibility(false)
+                            if (activity.getBottomSheetBehavior().state == BottomSheetBehavior.STATE_EXPANDED) {
+                                activity.collapsePanel()
+                            }
+                            activity.findNavController(R.id.fragment_container).navigate(
+                                R.id.albumDetailsFragment,
+                                bundleOf(EXTRA_ALBUM_ID to matching[which].id)
+                            )
+                        }
+                        .show()
+                }
+            }
+        }
     }
 }
 

@@ -52,7 +52,7 @@ class HorizontalAlbumAdapter(
         Glide.with(activity)
             .asBitmapPalette()
             .albumCoverOptions(album.safeGetFirstSong())
-            .load(RetroGlideExtension.getSongModel(album.safeGetFirstSong()))
+            .load(RetroGlideExtension.getAlbumCoverModel(album))
             .into(object : RetroMusicColoredTarget(holder.image!!) {
                 override fun onColorReady(colors: MediaNotificationProcessor) {
                     setColors(colors, holder)
@@ -61,6 +61,9 @@ class HorizontalAlbumAdapter(
     }
 
     override fun getAlbumText(album: Album): String {
+        if (album.customTitle != null) {
+            return MusicUtil.getSongCountString(activity, album.songCount)
+        }
         return MusicUtil.getYearString(album.year)
     }
 

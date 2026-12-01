@@ -1,49 +1,86 @@
-/*
- * Copyright (c) 2020 Hemanth Savarla.
- *
- * Licensed under the GNU General Public License v3
- *
- * This is free software: you can redistribute it and/or modify it
- * under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
- *
- * This software is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
- * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
- * See the GNU General Public License for more details.
- *
- */
 package code.name.monkey.retromusic.fragments.albums
 
+import android.net.Uri
 import android.os.Bundle
-import android.view.*
+import android.view.Menu
+import android.view.MenuInflater
+import android.view.MenuItem
+import android.view.SubMenu
+import android.view.View
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.os.bundleOf
+import androidx.core.view.isVisible
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.FragmentNavigatorExtras
 import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.GridLayoutManager
 import code.name.monkey.retromusic.EXTRA_ALBUM_ID
 import code.name.monkey.retromusic.R
 import code.name.monkey.retromusic.adapter.album.AlbumAdapter
+import code.name.monkey.retromusic.dialogs.FolderSongPickerDialog
+import code.name.monkey.retromusic.extensions.materialDialog
 import code.name.monkey.retromusic.extensions.setUpMediaRouteButton
+import code.name.monkey.retromusic.extensions.showToast
 import code.name.monkey.retromusic.fragments.GridStyle
 import code.name.monkey.retromusic.fragments.ReloadType
 import code.name.monkey.retromusic.fragments.base.AbsRecyclerViewCustomGridSizeFragment
-import code.name.monkey.retromusic.helper.MusicPlayerRemote
+import code.name.monkey.retromusic.helper.FolderSafHelper
 import code.name.monkey.retromusic.helper.SortOrder.AlbumSortOrder
 import code.name.monkey.retromusic.interfaces.IAlbumClickListener
-import code.name.monkey.retromusic.service.MusicService
+import code.name.monkey.retromusic.repository.RealSongRepository
 import code.name.monkey.retromusic.util.PreferenceUtil
 import code.name.monkey.retromusic.util.RetroUtil
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.koin.android.ext.android.inject
 
 class AlbumsFragment : AbsRecyclerViewCustomGridSizeFragment<AlbumAdapter, GridLayoutManager>(),
     IAlbumClickListener {
 
+    private val songRepository: RealSongRepository by inject()
+
+    private val openFolderLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeUri: Uri? ->
+            if (treeUri != null) {
+                handlePickedFolder(treeUri)
+            }
+        }
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        shuffleButton.setImageResource(R.drawable.ic_add)
+        shuffleButton.contentDescription = getString(R.string.import_album)
+
+        emptyButton.isVisible = true
+        emptyButton.setOnClickListener {
+            launchFolderImport()
+        }
+
+        childFragmentManager.setFragmentResultListener(
+            FolderSongPickerDialog.RESULT_KEY,
+            viewLifecycleOwner
+        ) { _, bundle ->
+            val createdAlbumId = bundle.getLong(FolderSongPickerDialog.EXTRA_CREATED_ALBUM_ID, -1L)
+            if (createdAlbumId > 0L) {
+                libraryViewModel.reloadCuratedLibrary(syncDiskManifests = false)
+                findNavController().navigate(
+                    R.id.albumDetailsFragment,
+                    bundleOf(
+                        EXTRA_ALBUM_ID to createdAlbumId,
+                        "extra_start_edit_mode" to true
+                    )
+                )
+            }
+        }
+
         libraryViewModel.getAlbums().observe(viewLifecycleOwner) {
-            if (it.isNotEmpty())
+            if (it.isNotEmpty()) {
                 adapter?.swapDataSet(it)
-            else
+            } else {
                 adapter?.swapDataSet(listOf())
+            }
         }
     }
 
@@ -51,20 +88,94 @@ class AlbumsFragment : AbsRecyclerViewCustomGridSizeFragment<AlbumAdapter, GridL
         get() = R.string.albums
 
     override val emptyMessage: Int
-        get() = R.string.no_albums
+        get() = R.string.no_imported_albums
 
     override val isShuffleVisible: Boolean
         get() = true
 
     override fun onShuffleClicked() {
-        libraryViewModel.getAlbums().value?.let {
-            MusicPlayerRemote.setShuffleMode(MusicService.SHUFFLE_MODE_NONE)
-            MusicPlayerRemote.openQueue(
-                queue = it.shuffled().flatMap { album -> album.songs },
-                startPosition = 0,
-                startPlaying = true
-            )
+        launchFolderImport()
+    }
+
+    private fun launchFolderImport() {
+        runCatching {
+            openFolderLauncher.launch(null)
+        }.onFailure {
+            requireContext().showToast(R.string.empty)
         }
+    }
+
+    private fun handlePickedFolder(treeUri: Uri) {
+        FolderSafHelper.persistTreePermission(requireContext(), treeUri)
+        lifecycleScope.launch(Dispatchers.IO) {
+            val snapshot = FolderSafHelper.scanFolder(
+                context = requireContext(),
+                treeUri = treeUri,
+                songRepository = songRepository,
+                includeSubfolders = true
+            )
+            withContext(Dispatchers.Main) {
+                if (!isAdded) return@withContext
+                if (snapshot.manifestFiles.isNotEmpty()) {
+                    showExistingManifestChoiceDialog(treeUri, snapshot)
+                } else {
+                    openCreateNewAlbumPicker(treeUri)
+                }
+            }
+        }
+    }
+
+    private fun showExistingManifestChoiceDialog(
+        treeUri: Uri,
+        snapshot: FolderSafHelper.FolderScanSnapshot,
+    ) {
+        val options = ArrayList<String>()
+        for (manifest in snapshot.manifestFiles) {
+            options.add("${manifest.albumName} (${manifest.fileName})")
+        }
+        options.add(getString(R.string.create_new_album_in_folder))
+
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.existing_manifests_found_title)
+            .setItems(options.toTypedArray()) { _, which ->
+                if (which < snapshot.manifestFiles.size) {
+                    val chosen = snapshot.manifestFiles[which]
+                    lifecycleScope.launch(Dispatchers.IO) {
+                        val res = libraryViewModel.importedAlbumRepository.importFromManifestFile(
+                            treeUri = treeUri,
+                            manifestInfo = chosen,
+                            snapshot = snapshot
+                        )
+                        withContext(Dispatchers.Main) {
+                            if (!isAdded) return@withContext
+                            res.onSuccess { albumId ->
+                                libraryViewModel.reloadCuratedLibrary(syncDiskManifests = false)
+                                findNavController().navigate(
+                                    R.id.albumDetailsFragment,
+                                    bundleOf(EXTRA_ALBUM_ID to albumId)
+                                )
+                            }.onFailure { err ->
+                                materialDialog().show {
+                                    title(text = chosen.fileName)
+                                    message(text = err.message ?: "Failed to parse manifest")
+                                    positiveButton(android.R.string.ok)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    openCreateNewAlbumPicker(treeUri)
+                }
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
+    }
+
+    private fun openCreateNewAlbumPicker(treeUri: Uri) {
+        FolderSongPickerDialog.newInstance(
+            treeUri = treeUri.toString(),
+            mode = FolderSongPickerDialog.Mode.CREATE_ALBUM
+        ).show(childFragmentManager, FolderSongPickerDialog.TAG)
     }
 
     override fun createLayoutManager(): GridLayoutManager {
@@ -86,25 +197,19 @@ class AlbumsFragment : AbsRecyclerViewCustomGridSizeFragment<AlbumAdapter, GridL
         adapter?.notifyDataSetChanged()
     }
 
-    override fun loadSortOrder(): String {
-        return PreferenceUtil.albumSortOrder
-    }
+    override fun loadSortOrder(): String = PreferenceUtil.albumSortOrder
 
     override fun saveSortOrder(sortOrder: String) {
         PreferenceUtil.albumSortOrder = sortOrder
     }
 
-    override fun loadGridSize(): Int {
-        return PreferenceUtil.albumGridSize
-    }
+    override fun loadGridSize(): Int = PreferenceUtil.albumGridSize
 
     override fun saveGridSize(gridColumns: Int) {
         PreferenceUtil.albumGridSize = gridColumns
     }
 
-    override fun loadGridSizeLand(): Int {
-        return PreferenceUtil.albumGridSizeLand
-    }
+    override fun loadGridSizeLand(): Int = PreferenceUtil.albumGridSizeLand
 
     override fun saveGridSizeLand(gridColumns: Int) {
         PreferenceUtil.albumGridSizeLand = gridColumns
@@ -114,19 +219,11 @@ class AlbumsFragment : AbsRecyclerViewCustomGridSizeFragment<AlbumAdapter, GridL
         libraryViewModel.forceReload(ReloadType.Albums)
     }
 
-    override fun loadLayoutRes(): Int {
-        return PreferenceUtil.albumGridStyle.layoutResId
-    }
+    override fun loadLayoutRes(): Int = PreferenceUtil.albumGridStyle.layoutResId
 
     override fun saveLayoutRes(layoutRes: Int) {
         PreferenceUtil.albumGridStyle = GridStyle.values().first { gridStyle ->
             gridStyle.layoutResId == layoutRes
-        }
-    }
-
-    companion object {
-        fun newInstance(): AlbumsFragment {
-            return AlbumsFragment()
         }
     }
 
@@ -135,9 +232,7 @@ class AlbumsFragment : AbsRecyclerViewCustomGridSizeFragment<AlbumAdapter, GridL
             R.id.albumDetailsFragment,
             bundleOf(EXTRA_ALBUM_ID to albumId),
             null,
-            FragmentNavigatorExtras(
-                view to albumId.toString()
-            )
+            FragmentNavigatorExtras(view to albumId.toString())
         )
         reenterTransition = null
     }
@@ -152,64 +247,47 @@ class AlbumsFragment : AbsRecyclerViewCustomGridSizeFragment<AlbumAdapter, GridL
         val layoutItem = menu.findItem(R.id.action_layout_type)
         setupLayoutMenu(layoutItem.subMenu!!)
         setUpSortOrderMenu(menu.findItem(R.id.action_sort_order).subMenu!!)
-        //Setting up cast button
         requireContext().setUpMediaRouteButton(menu)
     }
 
-    private fun setUpSortOrderMenu(
-        sortOrderMenu: SubMenu
-    ) {
+    private fun setUpSortOrderMenu(sortOrderMenu: SubMenu) {
         val currentSortOrder: String? = getSortOrder()
         sortOrderMenu.clear()
         sortOrderMenu.add(
             0,
-            R.id.action_album_sort_order_asc,
+            R.id.action_album_sort_order_last_played,
             0,
+            R.string.sort_order_last_played
+        ).isChecked = currentSortOrder == AlbumSortOrder.ALBUM_LAST_PLAYED
+        sortOrderMenu.add(
+            0,
+            R.id.action_album_sort_order_asc,
+            1,
             R.string.sort_order_a_z
-        ).isChecked =
-            currentSortOrder.equals(AlbumSortOrder.ALBUM_A_Z)
+        ).isChecked = currentSortOrder == AlbumSortOrder.ALBUM_A_Z
         sortOrderMenu.add(
             0,
             R.id.action_album_sort_order_desc,
-            1,
-            R.string.sort_order_z_a
-        ).isChecked =
-            currentSortOrder.equals(AlbumSortOrder.ALBUM_Z_A)
-        sortOrderMenu.add(
-            0,
-            R.id.action_album_sort_order_artist,
             2,
-            R.string.sort_order_album_artist
-        ).isChecked =
-            currentSortOrder.equals(AlbumSortOrder.ALBUM_ARTIST)
-        sortOrderMenu.add(
-            0,
-            R.id.action_album_sort_order_year,
-            3,
-            R.string.sort_order_year
-        ).isChecked =
-            currentSortOrder.equals(AlbumSortOrder.ALBUM_YEAR)
+            R.string.sort_order_z_a
+        ).isChecked = currentSortOrder == AlbumSortOrder.ALBUM_Z_A
         sortOrderMenu.add(
             0,
             R.id.action_album_sort_order_dateadded,
-            4,
-            R.string.sort_order_date
-        ).isChecked =
-            currentSortOrder.equals(AlbumSortOrder.ALBUM_DATE_ADDED)
+            3,
+            R.string.sort_order_date_imported
+        ).isChecked = currentSortOrder == AlbumSortOrder.ALBUM_DATE_ADDED
         sortOrderMenu.add(
             0,
             R.id.action_album_sort_order_num_songs,
-            5,
+            4,
             R.string.sort_order_num_songs
-        ).isChecked =
-            currentSortOrder.equals(AlbumSortOrder.ALBUM_NUMBER_OF_SONGS)
+        ).isChecked = currentSortOrder == AlbumSortOrder.ALBUM_NUMBER_OF_SONGS
 
         sortOrderMenu.setGroupCheckable(0, true, true)
     }
 
-    private fun setupLayoutMenu(
-        subMenu: SubMenu
-    ) {
+    private fun setupLayoutMenu(subMenu: SubMenu) {
         when (itemLayoutRes()) {
             R.layout.item_card -> subMenu.findItem(R.id.action_layout_card).isChecked = true
             R.layout.item_grid -> subMenu.findItem(R.id.action_layout_normal).isChecked = true
@@ -223,12 +301,9 @@ class AlbumsFragment : AbsRecyclerViewCustomGridSizeFragment<AlbumAdapter, GridL
         }
     }
 
-    private fun setUpGridSizeMenu(
-        gridSizeMenu: SubMenu
-    ) {
+    private fun setUpGridSizeMenu(gridSizeMenu: SubMenu) {
         when (getGridSize()) {
-            1 -> gridSizeMenu.findItem(R.id.action_grid_size_1).isChecked =
-                true
+            1 -> gridSizeMenu.findItem(R.id.action_grid_size_1).isChecked = true
             2 -> gridSizeMenu.findItem(R.id.action_grid_size_2).isChecked = true
             3 -> gridSizeMenu.findItem(R.id.action_grid_size_3).isChecked = true
             4 -> gridSizeMenu.findItem(R.id.action_grid_size_4).isChecked = true
@@ -238,47 +313,26 @@ class AlbumsFragment : AbsRecyclerViewCustomGridSizeFragment<AlbumAdapter, GridL
             8 -> gridSizeMenu.findItem(R.id.action_grid_size_8).isChecked = true
         }
         val gridSize: Int = maxGridSize
-        if (gridSize < 8) {
-            gridSizeMenu.findItem(R.id.action_grid_size_8).isVisible = false
-        }
-        if (gridSize < 7) {
-            gridSizeMenu.findItem(R.id.action_grid_size_7).isVisible = false
-        }
-        if (gridSize < 6) {
-            gridSizeMenu.findItem(R.id.action_grid_size_6).isVisible = false
-        }
-        if (gridSize < 5) {
-            gridSizeMenu.findItem(R.id.action_grid_size_5).isVisible = false
-        }
-        if (gridSize < 4) {
-            gridSizeMenu.findItem(R.id.action_grid_size_4).isVisible = false
-        }
-        if (gridSize < 3) {
-            gridSizeMenu.findItem(R.id.action_grid_size_3).isVisible = false
-        }
+        if (gridSize < 8) gridSizeMenu.findItem(R.id.action_grid_size_8).isVisible = false
+        if (gridSize < 7) gridSizeMenu.findItem(R.id.action_grid_size_7).isVisible = false
+        if (gridSize < 6) gridSizeMenu.findItem(R.id.action_grid_size_6).isVisible = false
+        if (gridSize < 5) gridSizeMenu.findItem(R.id.action_grid_size_5).isVisible = false
+        if (gridSize < 4) gridSizeMenu.findItem(R.id.action_grid_size_4).isVisible = false
+        if (gridSize < 3) gridSizeMenu.findItem(R.id.action_grid_size_3).isVisible = false
     }
 
     override fun onMenuItemSelected(item: MenuItem): Boolean {
-        if (handleGridSizeMenuItem(item)) {
-            return true
-        }
-        if (handleLayoutResType(item)) {
-            return true
-        }
-        if (handleSortOrderMenuItem(item)) {
-            return true
-        }
+        if (handleGridSizeMenuItem(item)) return true
+        if (handleLayoutResType(item)) return true
+        if (handleSortOrderMenuItem(item)) return true
         return super.onMenuItemSelected(item)
     }
 
-    private fun handleSortOrderMenuItem(
-        item: MenuItem
-    ): Boolean {
+    private fun handleSortOrderMenuItem(item: MenuItem): Boolean {
         val sortOrder: String = when (item.itemId) {
+            R.id.action_album_sort_order_last_played -> AlbumSortOrder.ALBUM_LAST_PLAYED
             R.id.action_album_sort_order_asc -> AlbumSortOrder.ALBUM_A_Z
             R.id.action_album_sort_order_desc -> AlbumSortOrder.ALBUM_Z_A
-            R.id.action_album_sort_order_artist -> AlbumSortOrder.ALBUM_ARTIST
-            R.id.action_album_sort_order_year -> AlbumSortOrder.ALBUM_YEAR
             R.id.action_album_sort_order_dateadded -> AlbumSortOrder.ALBUM_DATE_ADDED
             R.id.action_album_sort_order_num_songs -> AlbumSortOrder.ALBUM_NUMBER_OF_SONGS
             else -> PreferenceUtil.albumSortOrder
@@ -291,9 +345,7 @@ class AlbumsFragment : AbsRecyclerViewCustomGridSizeFragment<AlbumAdapter, GridL
         return false
     }
 
-    private fun handleLayoutResType(
-        item: MenuItem
-    ): Boolean {
+    private fun handleLayoutResType(item: MenuItem): Boolean {
         val layoutRes = when (item.itemId) {
             R.id.action_layout_normal -> R.layout.item_grid
             R.id.action_layout_card -> R.layout.item_card
@@ -311,9 +363,7 @@ class AlbumsFragment : AbsRecyclerViewCustomGridSizeFragment<AlbumAdapter, GridL
         return false
     }
 
-    private fun handleGridSizeMenuItem(
-        item: MenuItem
-    ): Boolean {
+    private fun handleGridSizeMenuItem(item: MenuItem): Boolean {
         val gridSize = when (item.itemId) {
             R.id.action_grid_size_1 -> 1
             R.id.action_grid_size_2 -> 2
@@ -335,11 +385,15 @@ class AlbumsFragment : AbsRecyclerViewCustomGridSizeFragment<AlbumAdapter, GridL
 
     override fun onResume() {
         super.onResume()
-        libraryViewModel.forceReload(ReloadType.Albums)
+        libraryViewModel.reloadCuratedLibrary(syncDiskManifests = true)
     }
 
     override fun onPause() {
         super.onPause()
         adapter?.actionMode?.finish()
+    }
+
+    companion object {
+        fun newInstance(): AlbumsFragment = AlbumsFragment()
     }
 }

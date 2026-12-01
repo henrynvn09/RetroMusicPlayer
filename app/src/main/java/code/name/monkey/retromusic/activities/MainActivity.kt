@@ -61,22 +61,19 @@ class MainActivity : AbsCastActivity() {
         val navInflater = navController.navInflater
         val navGraph = navInflater.inflate(R.navigation.main_graph)
 
-        val categoryInfo: CategoryInfo = PreferenceUtil.libraryCategory.first { it.visible }
-        if (categoryInfo.visible) {
-            if (!navGraph.contains(PreferenceUtil.lastTab)) PreferenceUtil.lastTab =
-                categoryInfo.category.id
-            navGraph.setStartDestination(
-                if (PreferenceUtil.rememberLastTab) {
-                    PreferenceUtil.lastTab.let {
-                        if (it == 0) {
-                            categoryInfo.category.id
-                        } else {
-                            it
-                        }
-                    }
-                } else categoryInfo.category.id
-            )
+        val validTabs = setOf(
+            R.id.action_album,
+            R.id.action_artist,
+            R.id.action_song,
+            R.id.settings_fragment
+        )
+        val startTab = if (PreferenceUtil.rememberLastTab && PreferenceUtil.lastTab in validTabs) {
+            PreferenceUtil.lastTab
+        } else {
+            R.id.action_album
         }
+        PreferenceUtil.lastTab = startTab
+        navGraph.setStartDestination(startTab)
         navController.graph = navGraph
         navigationView.setupWithNavController(navController)
         // Scroll Fragment to top
@@ -92,12 +89,10 @@ class MainActivity : AbsCastActivity() {
                 currentFragment(R.id.fragment_container)?.enterTransition = null
             }
             when (destination.id) {
-                R.id.action_home, R.id.action_song, R.id.action_album, R.id.action_artist, R.id.action_folder, R.id.action_playlist, R.id.action_genre, R.id.action_search -> {
-                    // Save the last tab
+                R.id.action_album, R.id.action_artist, R.id.action_song, R.id.settings_fragment -> {
                     if (PreferenceUtil.rememberLastTab) {
                         saveTab(destination.id)
                     }
-                    // Show Bottom Navigation Bar
                     setBottomNavVisibility(visible = true, animate = true)
                 }
                 R.id.playing_queue_fragment -> {

@@ -69,7 +69,12 @@ class MainSettingsFragment : Fragment(), View.OnClickListener {
         binding.aboutSettings.setOnClickListener(this)
         binding.backupRestoreSettings.setOnClickListener(this)
 
-        binding.container.drawAboveSystemBarsWithPadding()
+        binding.container.setPadding(
+            binding.container.paddingLeft,
+            binding.container.paddingTop,
+            binding.container.paddingRight,
+            resources.getDimensionPixelSize(R.dimen.bottom_nav_mini_player_height)
+        )
     }
 
     override fun onDestroyView() {

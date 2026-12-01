@@ -68,26 +68,32 @@ class LibraryViewModel(
     private fun loadLibraryContent() {
         libraryContentJob?.cancel()
         libraryContentJob = viewModelScope.launch(IO) {
-            // Post each section as soon as it is loaded. Awaiting them in a fixed order
-            // made every tab wait for the slowest load before it (genres can take many
-            // seconds on large libraries, which held back playlists and home).
-            launch { repository.homeSections().let { if (isActive) home.postValue(it) } }
-            launch { repository.suggestions().let { if (isActive) suggestions.postValue(it) } }
-            launch { repository.fetchGenres().let { if (isActive) genres.postValue(it) } }
-            launch {
-                repository.fetchPlaylistWithSongs().let { if (isActive) playlists.postValue(it) }
+            runCatching {
+                repository.importedAlbumRepository.syncAllExternalManifests()
             }
-
-            val songSnapshot = repository.allSongs()
             if (!isActive) return@launch
-            songs.postValue(songSnapshot)
-
-            val albumSnapshot = repository.albumsForSongs(songSnapshot)
+            albums.postValue(repository.fetchAlbums())
             if (!isActive) return@launch
-            albums.postValue(albumSnapshot)
-            artists.postValue(repository.artistsForAlbums(albumSnapshot))
+            artists.postValue(repository.fetchArtists())
+            if (!isActive) return@launch
+            songs.postValue(repository.allSongs())
         }
     }
+
+    fun reloadCuratedLibrary(syncDiskManifests: Boolean = false) {
+        viewModelScope.launch(IO) {
+            if (syncDiskManifests) {
+                runCatching {
+                    repository.importedAlbumRepository.syncAllExternalManifests()
+                }
+            }
+            albums.postValue(repository.fetchAlbums())
+            artists.postValue(repository.fetchArtists())
+            songs.postValue(repository.allSongs())
+        }
+    }
+
+    val importedAlbumRepository get() = repository.importedAlbumRepository
 
     fun getSearchResult(): LiveData<List<Any>> = searchResults
 

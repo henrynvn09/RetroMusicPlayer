@@ -27,18 +27,31 @@ class AudioFileCoverFetcher(private val model: AudioFileCover) : DataFetcher<Inp
     override fun loadData(priority: Priority, callback: DataFetcher.DataCallback<in InputStream>) {
         val retriever = MediaMetadataRetriever()
         try {
-            retriever.setDataSource(model.filePath)
+            if (model.filePath.startsWith("content://")) {
+                retriever.setDataSource(
+                    code.name.monkey.retromusic.App.getContext(),
+                    android.net.Uri.parse(model.filePath)
+                )
+            } else {
+                retriever.setDataSource(model.filePath)
+            }
             val picture = retriever.embeddedPicture
             stream = if (picture != null) {
                 ByteArrayInputStream(picture)
-            } else {
+            } else if (!model.filePath.startsWith("content://")) {
                 AudioFileCoverUtils.fallback(model.filePath)
+            } else {
+                null
             }
-            callback.onDataReady(stream)
-        } catch (e: FileNotFoundException) {
+            if (stream != null) {
+                callback.onDataReady(stream)
+            } else {
+                callback.onLoadFailed(FileNotFoundException("No cover found"))
+            }
+        } catch (e: Exception) {
             callback.onLoadFailed(e)
         } finally {
-            retriever.release()
+            runCatching { retriever.release() }
         }
     }
 

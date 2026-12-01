@@ -56,6 +56,7 @@ class SearchAdapter(
 
     override fun getItemViewType(position: Int): Int {
         if (dataSet[position] is Album) return ALBUM
+        if (dataSet[position] is code.name.monkey.retromusic.repository.ImportedAlbumRepository.MatchedGroupResult) return TRACK_GROUP
         if (dataSet[position] is Artist) return if ((dataSet[position] as Artist).isAlbumArtist) ALBUM_ARTIST else ARTIST
         if (dataSet[position] is Genre) return GENRE
         if (dataSet[position] is PlaylistWithSongs) return PLAYLIST
@@ -93,10 +94,18 @@ class SearchAdapter(
                 holder.imageTextContainer?.isVisible = true
                 val album = dataSet[position] as Album
                 holder.title?.text = album.title
-                holder.text?.text = album.artistName
+                holder.text?.text = MusicUtil.getSongCountString(activity, album.songCount)
                 Glide.with(activity).asDrawable().albumCoverOptions(album.safeGetFirstSong())
-                    .load(RetroGlideExtension.getSongModel(album.safeGetFirstSong()))
+                    .load(RetroGlideExtension.getAlbumCoverModel(album))
                     .into(holder.image!!)
+            }
+
+            TRACK_GROUP -> {
+                val group =
+                    dataSet[position] as code.name.monkey.retromusic.repository.ImportedAlbumRepository.MatchedGroupResult
+                holder.title?.text = group.groupName
+                holder.text?.text =
+                    "${group.albumName} • ×${group.repeatCount} (${group.trackCount} tracks)"
             }
 
             ARTIST -> {
@@ -193,6 +202,15 @@ class SearchAdapter(
                     )
                 }
 
+                TRACK_GROUP -> {
+                    val g =
+                        item as code.name.monkey.retromusic.repository.ImportedAlbumRepository.MatchedGroupResult
+                    activity.findNavController(R.id.fragment_container).navigate(
+                        R.id.albumDetailsFragment,
+                        bundleOf(EXTRA_ALBUM_ID to g.albumId)
+                    )
+                }
+
                 ARTIST -> {
                     activity.findNavController(R.id.fragment_container).navigate(
                         R.id.artistDetailsFragment,
@@ -222,8 +240,7 @@ class SearchAdapter(
                 }
 
                 SONG -> {
-                    MusicPlayerRemote.playNext(item as Song)
-                    MusicPlayerRemote.playNextSong()
+                    MusicPlayerRemote.openQueue(listOf(item as Song), 0, true)
                 }
             }
         }
@@ -237,5 +254,6 @@ class SearchAdapter(
         private const val GENRE = 4
         private const val PLAYLIST = 5
         private const val ALBUM_ARTIST = 6
+        private const val TRACK_GROUP = 7
     }
 }

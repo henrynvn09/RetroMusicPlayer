@@ -115,7 +115,12 @@ class PlayerPlaybackControlsFragment :
     private fun updateSong() {
         val song = MusicPlayerRemote.currentSong
         binding.title.text = song.title
-        binding.text.text = song.artistName
+        val badge = code.name.monkey.retromusic.helper.ImportedQueueTracker.activeItem()?.progressBadge()
+        binding.text.text = if (!badge.isNullOrBlank()) {
+            if (song.artistName.isNotBlank()) "${song.artistName} • $badge" else badge
+        } else {
+            song.artistName
+        }
 
         if (PreferenceUtil.isSongInfo) {
             binding.songInfo.text = getSongInfo(song)

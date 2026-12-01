@@ -39,17 +39,36 @@ class SettingsFragment : Fragment(R.layout.fragment_settings), ColorCallback {
 
     private fun setupToolbar() {
         val navController: NavController = findNavController(R.id.contentFrame)
+        val backCallback = object : androidx.activity.OnBackPressedCallback(false) {
+            override fun handleOnBackPressed() {
+                if (!navController.navigateUp()) {
+                    isEnabled = false
+                    requireActivity().onBackPressedDispatcher.onBackPressed()
+                }
+            }
+        }
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, backCallback)
+
         with(binding.appBarLayout.toolbar) {
-            setNavigationIcon(R.drawable.ic_arrow_back)
             isTitleCentered = false
             setNavigationOnClickListener {
-                requireActivity().onBackPressedDispatcher.onBackPressed()
+                navController.navigateUp()
             }
         }
 
-        navController.addOnDestinationChangedListener { _, _, _ ->
-            binding.appBarLayout.title =
-                navController.currentDestination?.let { getStringFromDestination(it) }.toString()
+        navController.addOnDestinationChangedListener { _, destination, _ ->
+            val isRoot = destination.id == R.id.mainSettingsFragment
+            backCallback.isEnabled = !isRoot
+            if (isRoot) {
+                binding.appBarLayout.toolbar.navigationIcon = null
+                (activity as? code.name.monkey.retromusic.activities.base.AbsSlidingMusicPanelActivity)
+                    ?.setBottomNavVisibility(visible = true, animate = true)
+            } else {
+                binding.appBarLayout.toolbar.setNavigationIcon(R.drawable.ic_arrow_back)
+                (activity as? code.name.monkey.retromusic.activities.base.AbsSlidingMusicPanelActivity)
+                    ?.setBottomNavVisibility(visible = false, animate = true)
+            }
+            binding.appBarLayout.title = getStringFromDestination(destination)
         }
     }
 

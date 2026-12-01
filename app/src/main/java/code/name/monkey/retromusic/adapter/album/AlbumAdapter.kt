@@ -72,6 +72,14 @@ open class AlbumAdapter(
     }
 
     protected open fun getAlbumText(album: Album): String? {
+        if (album.customTitle != null) {
+            val countStr = MusicUtil.getSongCountString(activity, album.songCount)
+            return if (album.groupCount > 0) {
+                "$countStr • ${album.groupCount} groups"
+            } else {
+                countStr
+            }
+        }
         return album.albumArtist.let {
             if (it.isNullOrEmpty()) {
                 album.artistName
@@ -115,8 +123,7 @@ open class AlbumAdapter(
         Glide.with(activity)
             .asBitmapPalette()
             .albumCoverOptions(song)
-            //.checkIgnoreMediaStore()
-            .load(RetroGlideExtension.getSongModel(song))
+            .load(RetroGlideExtension.getAlbumCoverModel(album))
             .into(object : RetroMusicColoredTarget(holder.image!!) {
                 override fun onColorReady(colors: MediaNotificationProcessor) {
                     setColors(colors, holder)

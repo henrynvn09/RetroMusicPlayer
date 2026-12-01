@@ -37,8 +37,9 @@
         android:id="@+id/check_playlists"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:checked="true"
         android:minHeight="48dp"
-        android:text="@string/playlists" />
+        android:text="@string/imported_albums_backup" />
 
     <com.google.android.material.checkbox.MaterialCheckBox
         android:id="@+id/check_user_images"

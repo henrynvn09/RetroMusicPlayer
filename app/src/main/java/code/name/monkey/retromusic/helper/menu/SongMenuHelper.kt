@@ -109,10 +109,32 @@ object SongMenuHelper : KoinComponent {
                 return true
             }
             R.id.action_go_to_album -> {
-                activity.findNavController(R.id.fragment_container).navigate(
-                    R.id.albumDetailsFragment,
-                    bundleOf(EXTRA_ALBUM_ID to song.albumId)
-                )
+                CoroutineScope(Dispatchers.IO).launch {
+                    val matchingAlbums =
+                        get<RealRepository>().importedAlbumRepository.importedAlbumsContainingSong(song)
+                    withContext(Dispatchers.Main) {
+                        when {
+                            matchingAlbums.size == 1 -> {
+                                activity.findNavController(R.id.fragment_container).navigate(
+                                    R.id.albumDetailsFragment,
+                                    bundleOf(EXTRA_ALBUM_ID to matchingAlbums.first().id)
+                                )
+                            }
+                            matchingAlbums.size > 1 -> {
+                                val titles = matchingAlbums.map { it.title }.toTypedArray()
+                                com.google.android.material.dialog.MaterialAlertDialogBuilder(activity)
+                                    .setTitle(R.string.action_go_to_album)
+                                    .setItems(titles) { _, which ->
+                                        activity.findNavController(R.id.fragment_container).navigate(
+                                            R.id.albumDetailsFragment,
+                                            bundleOf(EXTRA_ALBUM_ID to matchingAlbums[which].id)
+                                        )
+                                    }
+                                    .show()
+                            }
+                        }
+                    }
+                }
                 return true
             }
             R.id.action_go_to_artist -> {

@@ -12,6 +12,7 @@
     <item
         android:id="@+id/action_add_to_playlist"
         android:title="@string/action_add_to_playlist"
+        android:visible="false"
         app:showAsAction="never" />
     <item
         android:id="@+id/action_go_to_album"
@@ -40,6 +41,7 @@
     <item
         android:id="@+id/action_add_to_blacklist"
         android:title="@string/action_add_to_blacklist"
+        android:visible="false"
         app:showAsAction="never" />
     <item
         android:id="@+id/action_delete_from_device"

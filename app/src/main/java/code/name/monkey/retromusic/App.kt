@@ -57,6 +57,14 @@ class App : Application() {
         // Set Default values for now playing preferences
         // This will reduce startup time for now playing settings fragment as Preference listener of AbsSlidingMusicPanelActivity won't be called
         PreferenceManager.setDefaultValues(this, R.xml.pref_now_playing_screen, false)
+
+        val prefs = PreferenceManager.getDefaultSharedPreferences(this)
+        if (!prefs.getBoolean("migrated_volume_slider_default_v1", false)) {
+            prefs.edit()
+                .putBoolean(TOGGLE_VOLUME, true)
+                .putBoolean("migrated_volume_slider_default_v1", true)
+                .apply()
+        }
     }
 
     override fun onTerminate() {

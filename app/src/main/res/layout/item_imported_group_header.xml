@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginHorizontal="10dp"
+    android:layout_marginTop="8dp"
+    android:background="@drawable/card"
+    android:gravity="center_vertical"
+    android:minHeight="52dp"
+    android:orientation="horizontal"
+    android:paddingVertical="6dp"
+    android:paddingStart="4dp"
+    android:paddingEnd="8dp">
+
+    <androidx.appcompat.widget.AppCompatImageView
+        android:id="@+id/dragHandle"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:padding="8dp"
+        android:visibility="gone"
+        app:srcCompat="@drawable/ic_drag_vertical"
+        app:tint="?attr/colorControlNormal"
+        tools:visibility="visible" />
+
+    <androidx.appcompat.widget.AppCompatImageView
+        android:id="@+id/collapseIcon"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:background="?roundSelector"
+        android:padding="4dp"
+        app:srcCompat="@drawable/ic_keyboard_arrow_down"
+        app:tint="?attr/colorControlNormal" />
+
+    <LinearLayout
+        android:id="@+id/groupTitleContainer"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="4dp"
+        android:layout_marginEnd="6dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <com.google.android.material.textview.MaterialTextView
+            android:id="@+id/groupTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:textAppearance="@style/TextViewSubtitle1"
+            android:textColor="?android:attr/textColorPrimary"
+            android:textStyle="bold"
+            tools:text="Warmup" />
+
+        <com.google.android.material.textview.MaterialTextView
+            android:id="@+id/groupSubtitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:singleLine="true"
+            android:textAppearance="@style/TextViewCaption"
+            android:textColor="?android:attr/textColorSecondary"
+            tools:text="3 tracks" />
+    </LinearLayout>
+
+    <com.google.android.material.textview.MaterialTextView
+        android:id="@+id/repeatBadge"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="4dp"
+        android:background="@drawable/rounded_drawable"
+        android:paddingHorizontal="10dp"
+        android:paddingVertical="4dp"
+        android:textAppearance="@style/TextViewBody2"
+        android:textColor="?android:attr/textColorPrimary"
+        android:textStyle="bold"
+        tools:text="×6" />
+
+    <androidx.appcompat.widget.AppCompatImageButton
+        android:id="@+id/groupMenuButton"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:background="?roundSelector"
+        android:contentDescription="@string/add_songs_to_group"
+        app:srcCompat="@drawable/ic_more_vert"
+        app:tint="?attr/colorControlNormal" />
+
+    <LinearLayout
+        android:id="@+id/editControls"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:visibility="gone"
+        tools:visibility="visible">
+
+        <androidx.appcompat.widget.AppCompatImageButton
+            android:id="@+id/addToGroupButton"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:background="?roundSelector"
+            android:contentDescription="@string/add_songs_to_group"
+            app:srcCompat="@drawable/ic_playlist_add"
+            app:tint="?attr/colorControlNormal" />
+
+        <androidx.appcompat.widget.AppCompatImageButton
+            android:id="@+id/minusButton"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:background="?roundSelector"
+            android:contentDescription="@string/batch_set_repeat"
+            app:srcCompat="@drawable/ic_remove"
+            app:tint="?attr/colorControlNormal" />
+
+        <com.google.android.material.textview.MaterialTextView
+            android:id="@+id/repeatValueText"
+            android:layout_width="wrap_content"
+            android:layout_height="32dp"
+            android:background="?roundSelector"
+            android:gravity="center"
+            android:minWidth="28dp"
+            android:paddingHorizontal="4dp"
+            android:textAppearance="@style/TextViewBody2"
+            android:textStyle="bold"
+            tools:text="6" />
+
+        <androidx.appcompat.widget.AppCompatImageButton
+            android:id="@+id/plusButton"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:background="?roundSelector"
+            android:contentDescription="@string/batch_set_repeat"
+            app:srcCompat="@drawable/ic_add"
+            app:tint="?attr/colorControlNormal" />
+
+        <androidx.appcompat.widget.AppCompatImageButton
+            android:id="@+id/deleteGroupButton"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:background="?roundSelector"
+            android:contentDescription="@string/remove_group_title"
+            app:srcCompat="@drawable/ic_close"
+            app:tint="?attr/colorError" />
+    </LinearLayout>
+
+</LinearLayout>

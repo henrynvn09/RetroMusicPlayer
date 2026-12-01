@@ -71,6 +71,7 @@
 -keepnames class * extends java.io.Serializable
 -keep class code.name.monkey.retromusic.network.model.** { *; }
 -keep class code.name.monkey.retromusic.model.** { *; }
+-keep class code.name.monkey.retromusic.db.** { *; }
 -keep class com.google.android.material.bottomsheet.** { *; }
 
 # TypeToken https://stackoverflow.com/questions/70969756/caused-by-java-lang-runtimeexception-missing-type-parameter

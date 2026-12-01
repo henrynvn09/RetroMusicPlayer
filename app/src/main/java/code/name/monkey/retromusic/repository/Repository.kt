@@ -113,15 +113,18 @@ class RealRepository(
     private val topPlayedRepository: TopPlayedRepository,
     private val roomRepository: RoomRepository,
     private val localDataRepository: LocalDataRepository,
+    val importedAlbumRepository: ImportedAlbumRepository,
 ) : Repository {
 
     override suspend fun deleteSongs(songs: List<Song>) = roomRepository.deleteSongs(songs)
 
     override suspend fun contributor(): List<Contributor> = localDataRepository.contributors()
 
-    override suspend fun searchSongs(query: String): List<Song> = songRepository.songs(query)
+    override suspend fun searchSongs(query: String): List<Song> =
+        importedAlbumRepository.searchCuratedSongs(query)
 
-    override suspend fun searchAlbums(query: String): List<Album> = albumRepository.albums(query)
+    override suspend fun searchAlbums(query: String): List<Album> =
+        importedAlbumRepository.searchImportedAlbums(query)
 
     override suspend fun isSongFavorite(songId: Long): Boolean =
         roomRepository.isSongFavorite(context, songId)
@@ -129,41 +132,53 @@ class RealRepository(
     override fun getSongByGenre(genreId: Long): Song = genreRepository.song(genreId)
 
     override suspend fun searchArtists(query: String): List<Artist> =
-        artistRepository.artists(query)
+        importedAlbumRepository.searchCuratedArtists(query)
 
-    override suspend fun fetchAlbums(): List<Album> = albumRepository.albums()
+    override suspend fun fetchAlbums(): List<Album> =
+        importedAlbumRepository.fetchSortedAlbums()
 
-    fun albumsForSongs(songs: List<Song>): List<Album> = albumRepository.albums(songs)
+    fun albumsForSongs(songs: List<Song>): List<Album> =
+        importedAlbumRepository.fetchSortedAlbums()
 
-    override suspend fun albumByIdAsync(albumId: Long): Album = albumRepository.album(albumId)
+    override suspend fun albumByIdAsync(albumId: Long): Album =
+        importedAlbumRepository.albumById(albumId)
 
-    override fun albumById(albumId: Long): Album = albumRepository.album(albumId)
+    override fun albumById(albumId: Long): Album =
+        importedAlbumRepository.albumById(albumId)
 
-    override suspend fun fetchArtists(): List<Artist> = artistRepository.artists()
+    override suspend fun fetchArtists(): List<Artist> =
+        importedAlbumRepository.fetchCuratedArtists()
 
     fun artistsForAlbums(albums: List<Album>): List<Artist> =
-        artistRepository.artists(albums, PreferenceUtil.albumArtistsOnly)
+        importedAlbumRepository.fetchCuratedArtists()
 
-    override suspend fun albumArtists(): List<Artist> = artistRepository.albumArtists()
+    override suspend fun albumArtists(): List<Artist> =
+        importedAlbumRepository.fetchCuratedArtists()
 
-    override suspend fun artistById(artistId: Long): Artist = artistRepository.artist(artistId)
+    override suspend fun artistById(artistId: Long): Artist =
+        importedAlbumRepository.curatedArtistById(artistId)
 
     override suspend fun albumArtistByName(name: String): Artist =
-        artistRepository.albumArtist(name)
+        importedAlbumRepository.curatedArtistByName(name)
 
-    override suspend fun recentArtists(): List<Artist> = lastAddedRepository.recentArtists()
+    override suspend fun recentArtists(): List<Artist> =
+        importedAlbumRepository.fetchCuratedArtists()
 
-    override suspend fun recentAlbums(): List<Album> = lastAddedRepository.recentAlbums()
+    override suspend fun recentAlbums(): List<Album> =
+        importedAlbumRepository.fetchSortedAlbums()
 
-    override suspend fun topArtists(): List<Artist> = topPlayedRepository.topArtists()
+    override suspend fun topArtists(): List<Artist> =
+        importedAlbumRepository.fetchCuratedArtists()
 
-    override suspend fun topAlbums(): List<Album> = topPlayedRepository.topAlbums()
+    override suspend fun topAlbums(): List<Album> =
+        importedAlbumRepository.fetchSortedAlbums()
 
     override suspend fun fetchLegacyPlaylist(): List<Playlist> = playlistRepository.playlists()
 
-    override suspend fun fetchGenres(): List<Genre> = genreRepository.genres()
+    override suspend fun fetchGenres(): List<Genre> = emptyList()
 
-    override suspend fun allSongs(): List<Song> = songRepository.songs()
+    override suspend fun allSongs(): List<Song> =
+        importedAlbumRepository.allCuratedSongs()
 
     override suspend fun search(query: String?, filter: Filter): MutableList<Any> =
         searchRepository.searchAll(context, query, filter)

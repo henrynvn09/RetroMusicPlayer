@@ -68,18 +68,28 @@ class VolumeFragment : Fragment(), Slider.OnChangeListener, OnAudioVolumeChanged
         audioVolumeObserver?.register(AudioManager.STREAM_MUSIC, this)
 
         val audioManager = audioManager
-        binding.volumeSeekBar.valueTo =
-            audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).toFloat()
-        binding.volumeSeekBar.value =
-            audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()
+        val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).coerceIn(0, maxVol)
+        binding.volumeSeekBar.valueTo = maxVol.toFloat()
+        binding.volumeSeekBar.value = curVol.toFloat()
+        binding.volumeDown.setImageResource(
+            if (curVol == 0) R.drawable.ic_volume_off else R.drawable.ic_volume_down
+        )
         binding.volumeSeekBar.addOnChangeListener(this)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        _binding?.volumeSeekBar?.removeOnChangeListener(this)
     }
 
     override fun onAudioVolumeChanged(currentVolume: Int, maxVolume: Int) {
         if (_binding != null) {
-            binding.volumeSeekBar.valueTo = maxVolume.toFloat()
-            binding.volumeSeekBar.value = currentVolume.toFloat()
-            binding.volumeDown.setImageResource(if (currentVolume == 0) R.drawable.ic_volume_off else R.drawable.ic_volume_down)
+            val safeMax = maxVolume.coerceAtLeast(1)
+            val safeCur = currentVolume.coerceIn(0, safeMax)
+            binding.volumeSeekBar.valueTo = safeMax.toFloat()
+            binding.volumeSeekBar.value = safeCur.toFloat()
+            binding.volumeDown.setImageResource(if (safeCur == 0) R.drawable.ic_volume_off else R.drawable.ic_volume_down)
         }
     }
 

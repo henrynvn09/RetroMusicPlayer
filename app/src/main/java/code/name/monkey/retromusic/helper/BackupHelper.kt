@@ -27,6 +27,7 @@ import java.util.zip.ZipInputStream
 object BackupHelper : KoinComponent {
     private val repository by inject<Repository>()
     private val songRepository by inject<SongRepository>()
+    private val importedAlbumRepository by inject<code.name.monkey.retromusic.repository.ImportedAlbumRepository>()
 
     suspend fun createBackup(context: Context, name: String) {
         val backupFile =
@@ -88,6 +89,16 @@ object BackupHelper : KoinComponent {
                 }
             }
         }
+        runCatching {
+            val importedJsonFile = File(playlistFolder, IMPORTED_ALBUMS_BACKUP_FILE)
+            importedJsonFile.writeText(importedAlbumRepository.exportBackupJson(), Charsets.UTF_8)
+            playlistZipItems.add(
+                ZipItem(
+                    importedJsonFile.absolutePath,
+                    IMPORTED_ALBUMS_ZIP_ENTRY
+                )
+            )
+        }
         return playlistZipItems
     }
 
@@ -144,7 +155,10 @@ object BackupHelper : KoinComponent {
             ZipInputStream(inputStream).use {
                 var entry = it.nextEntry
                 while (entry != null) {
-                    if (entry.isPlaylistEntry() && contents.contains(PLAYLISTS)) {
+                    if (entry.name == IMPORTED_ALBUMS_ZIP_ENTRY && contents.contains(PLAYLISTS)) {
+                        val json = it.bufferedReader(Charsets.UTF_8).readText()
+                        importedAlbumRepository.restoreBackupJson(json)
+                    } else if (entry.isPlaylistEntry() && contents.contains(PLAYLISTS)) {
                         restorePlaylists(it, entry)
                     } else if (entry.isPreferenceEntry() && contents.contains(SETTINGS)) {
                         restorePreferences(context, it, entry)
@@ -259,6 +273,8 @@ object BackupHelper : KoinComponent {
     const val BACKUP_EXTENSION = "rmbak"
     const val APPEND_EXTENSION = ".$BACKUP_EXTENSION"
     private const val PLAYLISTS_PATH = "Playlists"
+    private const val IMPORTED_ALBUMS_BACKUP_FILE = "imported_albums.json"
+    private const val IMPORTED_ALBUMS_ZIP_ENTRY = "ImportedAlbums/imported_albums.json"
     private const val SETTINGS_PATH = "prefs"
     private const val IMAGES_PATH = "userImages"
     private const val CUSTOM_ARTISTS_PATH = "artistImages"

@@ -1,81 +1,55 @@
-/*
- * Copyright (c) 2020 Hemanth Savarla.
- *
- * Licensed under the GNU General Public License v3
- *
- * This is free software: you can redistribute it and/or modify it
- * under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
- *
- * This software is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
- * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
- * See the GNU General Public License for more details.
- *
- */
 package code.name.monkey.retromusic.fragments.albums
 
-import android.app.ActivityOptions
-import android.content.Intent
+import android.annotation.SuppressLint
 import android.graphics.Color
 import android.os.Bundle
-import android.view.*
-import androidx.appcompat.app.AppCompatActivity
-import androidx.core.os.bundleOf
-import androidx.core.text.parseAsHtml
+import android.text.InputType
+import android.view.Menu
+import android.view.MenuInflater
+import android.view.MenuItem
+import android.view.View
+import androidx.activity.OnBackPressedCallback
 import androidx.core.view.doOnPreDraw
+import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
-import androidx.navigation.fragment.FragmentNavigatorExtras
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
 import androidx.recyclerview.widget.DefaultItemAnimator
-import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import code.name.monkey.appthemehelper.common.ATHToolbarActivity.getToolbarBackgroundColor
 import code.name.monkey.appthemehelper.util.ToolbarContentTintHelper
-import code.name.monkey.retromusic.EXTRA_ALBUM_ID
-import code.name.monkey.retromusic.EXTRA_ARTIST_ID
-import code.name.monkey.retromusic.EXTRA_ARTIST_NAME
 import code.name.monkey.retromusic.R
-import code.name.monkey.retromusic.activities.tageditor.AbsTagEditorActivity
-import code.name.monkey.retromusic.activities.tageditor.AlbumTagEditorActivity
-import code.name.monkey.retromusic.adapter.album.HorizontalAlbumAdapter
-import code.name.monkey.retromusic.adapter.song.SimpleSongAdapter
+import code.name.monkey.retromusic.adapter.album.ImportedAlbumSequenceAdapter
 import code.name.monkey.retromusic.databinding.FragmentAlbumDetailsBinding
-import code.name.monkey.retromusic.dialogs.AddToPlaylistDialog
-import code.name.monkey.retromusic.dialogs.DeleteSongsDialog
-import code.name.monkey.retromusic.extensions.*
+import code.name.monkey.retromusic.db.ImportedAlbumWithDetails
+import code.name.monkey.retromusic.dialogs.FolderSongPickerDialog
+import code.name.monkey.retromusic.extensions.applyColor
+import code.name.monkey.retromusic.extensions.materialDialog
+import code.name.monkey.retromusic.extensions.showToast
+import code.name.monkey.retromusic.extensions.surfaceColor
 import code.name.monkey.retromusic.fragments.base.AbsMainActivityFragment
 import code.name.monkey.retromusic.glide.RetroGlideExtension
 import code.name.monkey.retromusic.glide.RetroGlideExtension.albumCoverOptions
-import code.name.monkey.retromusic.glide.RetroGlideExtension.artistImageOptions
 import code.name.monkey.retromusic.glide.RetroGlideExtension.asBitmapPalette
 import code.name.monkey.retromusic.glide.SingleColorTarget
+import code.name.monkey.retromusic.helper.AlbumManifestCodec
+import code.name.monkey.retromusic.helper.ImportedQueueTracker
 import code.name.monkey.retromusic.helper.MusicPlayerRemote
-import code.name.monkey.retromusic.helper.SortOrder.AlbumSongSortOrder.Companion.SONG_A_Z
-import code.name.monkey.retromusic.helper.SortOrder.AlbumSongSortOrder.Companion.SONG_DURATION
-import code.name.monkey.retromusic.helper.SortOrder.AlbumSongSortOrder.Companion.SONG_TRACK_LIST
-import code.name.monkey.retromusic.helper.SortOrder.AlbumSongSortOrder.Companion.SONG_Z_A
-import code.name.monkey.retromusic.interfaces.IAlbumClickListener
-import code.name.monkey.retromusic.model.Album
-import code.name.monkey.retromusic.model.Artist
-import code.name.monkey.retromusic.network.Result
-import code.name.monkey.retromusic.network.model.LastFmAlbum
-import code.name.monkey.retromusic.repository.RealRepository
-import code.name.monkey.retromusic.util.*
+import code.name.monkey.retromusic.util.MusicUtil
+import com.afollestad.materialdialogs.input.input
 import com.bumptech.glide.Glide
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.shape.MaterialShapeDrawable
 import com.google.android.material.transition.MaterialArcMotion
 import com.google.android.material.transition.MaterialContainerTransform
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import org.koin.android.ext.android.get
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import org.koin.core.parameter.parametersOf
-import java.text.Collator
 
 class AlbumDetailsFragment : AbsMainActivityFragment(R.layout.fragment_album_details),
-    IAlbumClickListener {
+    ImportedAlbumSequenceAdapter.Listener {
 
     private var _binding: FragmentAlbumDetailsBinding? = null
     private val binding get() = _binding!!
@@ -85,12 +59,11 @@ class AlbumDetailsFragment : AbsMainActivityFragment(R.layout.fragment_album_det
         parametersOf(arguments.extraAlbumId)
     }
 
-    private lateinit var simpleSongAdapter: SimpleSongAdapter
-    private lateinit var album: Album
-    private var albumArtistExists = false
-
-    private val savedSortOrder: String
-        get() = PreferenceUtil.albumDetailSongSortOrder
+    private lateinit var sequenceAdapter: ImportedAlbumSequenceAdapter
+    private var latestDetails: ImportedAlbumWithDetails? = null
+    private var workingAlbumName: String = ""
+    private var isDirtyInEditMode: Boolean = false
+    private var pendingGroupTargetTempId: Long? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -105,240 +78,465 @@ class AlbumDetailsFragment : AbsMainActivityFragment(R.layout.fragment_album_det
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         _binding = FragmentAlbumDetailsBinding.bind(view)
-        mainActivity.addMusicServiceEventListener(detailsViewModel)
+        mainActivity.addMusicServiceEventListener(this)
         mainActivity.setSupportActionBar(binding.toolbar)
-
         binding.toolbar.title = " "
+        binding.artistImage.isVisible = false
         binding.albumCoverContainer.transitionName = arguments.extraAlbumId.toString()
         postponeEnterTransition()
-        detailsViewModel.getAlbum().observe(viewLifecycleOwner) { album ->
-            view.doOnPreDraw {
-                startPostponedEnterTransition()
-            }
-            albumArtistExists = !album.albumArtist.isNullOrEmpty()
-            showAlbum(album)
-            binding.artistImage.transitionName = if (albumArtistExists) {
-                album.albumArtist
-            } else {
-                album.artistId.toString()
-            }
+
+        setupSequenceRecyclerView()
+        setupControls()
+        setupPickerResultListener()
+
+        if (savedInstanceState == null && arguments.extraStartEditMode) {
+            setEditMode(true)
         }
 
-        setupRecyclerView()
-        binding.artistImage.setOnClickListener { artistView ->
-            if (albumArtistExists) {
-                findActivityNavController(R.id.fragment_container)
-                    .navigate(
-                        R.id.albumArtistDetailsFragment,
-                        bundleOf(EXTRA_ARTIST_NAME to album.albumArtist),
-                        null,
-                        FragmentNavigatorExtras(artistView to album.albumArtist.toString())
-                    )
-            } else {
-                findActivityNavController(R.id.fragment_container)
-                    .navigate(
-                        R.id.artistDetailsFragment,
-                        bundleOf(EXTRA_ARTIST_ID to album.artistId),
-                        null,
-                        FragmentNavigatorExtras(artistView to album.artistId.toString())
-                    )
+        requireActivity().onBackPressedDispatcher.addCallback(
+            viewLifecycleOwner,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    if (sequenceAdapter.isEditMode) {
+                        finishEditModeAndSave()
+                    } else {
+                        isEnabled = false
+                        requireActivity().onBackPressedDispatcher.onBackPressed()
+                    }
+                }
             }
+        )
 
-        }
-        binding.fragmentAlbumContent.playAction.setOnClickListener {
-            MusicPlayerRemote.openQueue(album.songs, 0, true)
-        }
-        binding.fragmentAlbumContent.shuffleAction.setOnClickListener {
-            MusicPlayerRemote.openAndShuffleQueue(
-                album.songs,
-                true
-            )
-        }
-
-        binding.fragmentAlbumContent.aboutAlbumText.setOnClickListener {
-            if (binding.fragmentAlbumContent.aboutAlbumText.maxLines == 4) {
-                binding.fragmentAlbumContent.aboutAlbumText.maxLines = Integer.MAX_VALUE
-            } else {
-                binding.fragmentAlbumContent.aboutAlbumText.maxLines = 4
+        detailsViewModel.albumDetails.observe(viewLifecycleOwner) { details ->
+            view.doOnPreDraw { startPostponedEnterTransition() }
+            if (details == null) {
+                findNavController().navigateUp()
+                return@observe
             }
+            latestDetails = details
+            if (!sequenceAdapter.isEditMode || !isDirtyInEditMode) {
+                workingAlbumName = details.album.name
+                sequenceAdapter.loadFromDetails(details)
+            }
+            renderHeaderAndSyncBanner(details)
+            refreshActivePlaybackHighlight()
         }
 
         binding.appBarLayout?.statusBarForeground =
             MaterialShapeDrawable.createWithElevationOverlay(requireContext())
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
-        serviceActivity?.removeMusicServiceEventListener(detailsViewModel)
-    }
+    private fun setupSequenceRecyclerView() {
+        sequenceAdapter = ImportedAlbumSequenceAdapter(this)
+        val touchHelper = ItemTouchHelper(object : ItemTouchHelper.Callback() {
+            override fun isLongPressDragEnabled(): Boolean = false
+            override fun isItemViewSwipeEnabled(): Boolean = false
 
-    private fun setupRecyclerView() {
-        simpleSongAdapter = SimpleSongAdapter(
-            requireActivity() as AppCompatActivity,
-            ArrayList(),
-            R.layout.item_song
-        )
+            override fun getMovementFlags(
+                recyclerView: RecyclerView,
+                viewHolder: RecyclerView.ViewHolder,
+            ): Int {
+                if (!sequenceAdapter.isEditMode) return 0
+                return makeMovementFlags(ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0)
+            }
+
+            override fun onMove(
+                recyclerView: RecyclerView,
+                viewHolder: RecyclerView.ViewHolder,
+                target: RecyclerView.ViewHolder,
+            ): Boolean {
+                val from = viewHolder.bindingAdapterPosition
+                val to = target.bindingAdapterPosition
+                if (from == RecyclerView.NO_POSITION || to == RecyclerView.NO_POSITION) return false
+                return sequenceAdapter.onItemMove(from, to)
+            }
+
+            override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {}
+
+            override fun clearView(
+                recyclerView: RecyclerView,
+                viewHolder: RecyclerView.ViewHolder,
+            ) {
+                super.clearView(recyclerView, viewHolder)
+                sequenceAdapter.onDragReleased()
+            }
+        })
+        sequenceAdapter.itemTouchHelper = touchHelper
+
         binding.fragmentAlbumContent.recyclerView.apply {
             layoutManager = LinearLayoutManager(requireContext())
             itemAnimator = DefaultItemAnimator()
             isNestedScrollingEnabled = false
-            adapter = simpleSongAdapter
+            adapter = sequenceAdapter
+            touchHelper.attachToRecyclerView(this)
         }
     }
 
-    private fun showAlbum(album: Album) {
-        if (album.songs.isEmpty()) {
-            findNavController().navigateUp()
-            return
-        }
-        this.album = album
-
-        binding.albumTitle.text = album.title
-        val songText = resources.getQuantityString(
-            R.plurals.albumSongs,
-            album.songCount,
-            album.songCount
-        )
-        binding.fragmentAlbumContent.songTitle.text = songText
-        if (MusicUtil.getYearString(album.year) == "-") {
-            binding.albumText.text = String.format(
-                "%s • %s",
-                if (albumArtistExists) album.albumArtist else album.artistName,
-                MusicUtil.getReadableDurationString(MusicUtil.getTotalDuration(album.songs))
-            )
-        } else {
-            binding.albumText.text = String.format(
-                "%s • %s • %s",
-                album.artistName,
-                MusicUtil.getYearString(album.year),
-                MusicUtil.getReadableDurationString(MusicUtil.getTotalDuration(album.songs))
-            )
-        }
-        loadAlbumCover(album)
-        simpleSongAdapter.swapDataSet(album.songs)
-        if (albumArtistExists) {
-            detailsViewModel.getAlbumArtist(album.albumArtist.toString())
-                .observe(viewLifecycleOwner) {
-                    loadArtistImage(it)
-                }
-        } else {
-            detailsViewModel.getArtist(album.artistId).observe(viewLifecycleOwner) {
-                loadArtistImage(it)
+    private fun setupControls() {
+        binding.albumTitle.setOnClickListener {
+            if (sequenceAdapter.isEditMode) {
+                showRenameAlbumDialog()
             }
         }
 
+        binding.fragmentAlbumContent.playAction.setOnClickListener {
+            playUnrolledAlbum()
+        }
 
-        detailsViewModel.getAlbumInfo(album).observe(viewLifecycleOwner) { result ->
-            when (result) {
-                is Result.Loading -> {
-                    logD("Loading")
-                }
+        binding.fragmentAlbumContent.reloadManifestButton.setOnClickListener {
+            detailsViewModel.syncFromManifest(force = true)
+        }
 
-                is Result.Error -> {
-                    logE("Error")
-                }
+        binding.fragmentAlbumContent.overwriteManifestButton.setOnClickListener {
+            persistCurrentDraft(forceOverwriteBrokenManifest = true)
+        }
 
-                is Result.Success -> {
-                    aboutAlbum(result.data)
-                }
+        binding.fragmentAlbumContent.newGroupButton.setOnClickListener {
+            promptGroupName(prefill = "") { groupName ->
+                sequenceAdapter.createNewGroup(groupName, wrapSelectedIfAny = true)
             }
+        }
+
+        binding.fragmentAlbumContent.addSongsButton.setOnClickListener {
+            openFolderPickerForAlbum(groupTempId = null, groupName = null)
+        }
+
+        binding.fragmentAlbumContent.bulkGroupButton.setOnClickListener {
+            promptGroupName(prefill = "") { name ->
+                sequenceAdapter.createGroupFromSelected(name)
+            }
+        }
+
+        binding.fragmentAlbumContent.bulkMoveToGroupButton.setOnClickListener {
+            val groups = sequenceAdapter.existingGroups()
+            if (groups.isEmpty()) {
+                promptGroupName(prefill = "") { name ->
+                    sequenceAdapter.createGroupFromSelected(name)
+                }
+                return@setOnClickListener
+            }
+            val names = groups.map { it.second }.toTypedArray()
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.move_to_group)
+                .setItems(names) { _, which ->
+                    sequenceAdapter.moveSelectedToGroup(groups[which].first)
+                }
+                .show()
+        }
+
+        binding.fragmentAlbumContent.bulkUngroupButton.setOnClickListener {
+            sequenceAdapter.ungroupSelected()
+        }
+
+        binding.fragmentAlbumContent.bulkDuplicateButton.setOnClickListener {
+            sequenceAdapter.duplicateSelected()
+        }
+
+        binding.fragmentAlbumContent.bulkRepeatButton.setOnClickListener {
+            onPromptExactRepeat(1) { repeatVal ->
+                sequenceAdapter.setRepeatForSelected(repeatVal)
+            }
+        }
+
+        binding.fragmentAlbumContent.bulkRemoveButton.setOnClickListener {
+            sequenceAdapter.removeSelected()
+        }
+
+        binding.fragmentAlbumContent.bulkClearSelectionButton.setOnClickListener {
+            sequenceAdapter.clearSelection()
         }
     }
 
-    private fun moreAlbums(albums: List<Album>) {
-        binding.fragmentAlbumContent.moreTitle.show()
-        binding.fragmentAlbumContent.moreRecyclerView.show()
-        binding.fragmentAlbumContent.moreTitle.text =
-            String.format(getString(R.string.label_more_from), album.artistName)
+    private fun setupPickerResultListener() {
+        childFragmentManager.setFragmentResultListener(
+            FolderSongPickerDialog.RESULT_KEY,
+            viewLifecycleOwner
+        ) { _, bundle ->
+            val details = latestDetails ?: return@setFragmentResultListener
+            val pickedPaths =
+                bundle.getStringArrayList(FolderSongPickerDialog.EXTRA_PICKED_PATHS).orEmpty()
+            val pickedSubfolders =
+                bundle.getStringArrayList(FolderSongPickerDialog.EXTRA_PICKED_SUBFOLDERS).orEmpty()
+            val targetGroupArg =
+                bundle.getLong(FolderSongPickerDialog.EXTRA_TARGET_GROUP_ID, -1L)
+            val resolvedGroupTempId = pendingGroupTargetTempId
+                ?: targetGroupArg.takeIf { it > 0L }?.let { sequenceAdapter.findGroupTempIdByDbId(it) }
+            pendingGroupTargetTempId = null
 
-        val albumAdapter =
-            HorizontalAlbumAdapter(requireActivity() as AppCompatActivity, albums, this)
-        binding.fragmentAlbumContent.moreRecyclerView.layoutManager = GridLayoutManager(
-            requireContext(),
-            1,
-            GridLayoutManager.HORIZONTAL,
-            false
-        )
-        binding.fragmentAlbumContent.moreRecyclerView.adapter = albumAdapter
-    }
-
-    private fun aboutAlbum(lastFmAlbum: LastFmAlbum) {
-        if (lastFmAlbum.album != null) {
-            if (lastFmAlbum.album.wiki != null) {
-                binding.fragmentAlbumContent.aboutAlbumText.show()
-                binding.fragmentAlbumContent.aboutAlbumTitle.show()
-                binding.fragmentAlbumContent.aboutAlbumTitle.text =
-                    String.format(getString(R.string.about_album_label), lastFmAlbum.album.name)
-                binding.fragmentAlbumContent.aboutAlbumText.text =
-                    lastFmAlbum.album.wiki.content.parseAsHtml()
-            }
-            if (lastFmAlbum.album.listeners.isNotEmpty()) {
-                binding.fragmentAlbumContent.listeners.show()
-                binding.fragmentAlbumContent.listenersLabel.show()
-                binding.fragmentAlbumContent.scrobbles.show()
-                binding.fragmentAlbumContent.scrobblesLabel.show()
-
-                binding.fragmentAlbumContent.listeners.text =
-                    RetroUtil.formatValue(lastFmAlbum.album.listeners.toFloat())
-                binding.fragmentAlbumContent.scrobbles.text =
-                    RetroUtil.formatValue(lastFmAlbum.album.playcount.toFloat())
-            }
-        }
-    }
-
-    private fun loadArtistImage(artist: Artist) {
-        detailsViewModel.getMoreAlbums(artist).observe(viewLifecycleOwner) {
-            moreAlbums(it)
-        }
-        Glide.with(requireContext())
-            //.forceDownload(PreferenceUtil.isAllowedToDownloadMetadata())
-            .load(
-                RetroGlideExtension.getArtistModel(
-                    artist,
-                    PreferenceUtil.isAllowedToDownloadMetadata(requireContext())
+            lifecycleScope.launch {
+                val (tracks, subGroups) = detailsViewModel.resolvePickedFolderItems(
+                    context = requireContext(),
+                    folderUri = details.album.folderUri,
+                    pickedPaths = pickedPaths,
+                    pickedSubfolders = pickedSubfolders
                 )
-            )
-            .artistImageOptions(artist)
-            .dontAnimate()
-            .dontTransform()
-            .into(binding.artistImage)
+                if (tracks.isNotEmpty()) {
+                    sequenceAdapter.appendEntries(tracks, resolvedGroupTempId)
+                }
+                for ((groupName, groupTracks) in subGroups) {
+                    sequenceAdapter.appendGroupWithEntries(groupName, groupTracks)
+                }
+                if (!sequenceAdapter.isEditMode) {
+                    persistCurrentDraft(forceOverwriteBrokenManifest = false)
+                }
+            }
+        }
     }
 
-    private fun loadAlbumCover(album: Album) {
+    private fun renderHeaderAndSyncBanner(details: ImportedAlbumWithDetails) {
+        val albumModel = details.toAlbumModel()
+        binding.albumTitle.text = workingAlbumName.ifBlank { details.album.name }
+
+        val totalPlays = ImportedQueueTracker.countTotalUnrolledPlays(details)
+        val groupSummary = if (details.groups.isNotEmpty()) " • ${details.groups.size} groups" else ""
+        binding.albumText.text =
+            "${details.entries.size} entries$groupSummary • $totalPlays total plays"
+        binding.fragmentAlbumContent.songTitle.text = getString(R.string.songs)
+        binding.fragmentAlbumContent.emptySequenceText.isVisible = sequenceAdapter.itemCount == 0
+
+        val syncErr = details.album.syncError
+        binding.fragmentAlbumContent.syncErrorCard.isVisible = !syncErr.isNullOrBlank()
+        binding.fragmentAlbumContent.syncErrorText.text = syncErr.orEmpty()
+
         Glide.with(requireContext())
             .asBitmapPalette()
-            .albumCoverOptions(album.safeGetFirstSong())
-            //.checkIgnoreMediaStore()
-            .load(RetroGlideExtension.getSongModel(album.safeGetFirstSong()))
+            .albumCoverOptions(albumModel.safeGetFirstSong())
+            .load(RetroGlideExtension.getAlbumCoverModel(albumModel))
             .into(object : SingleColorTarget(binding.image) {
                 override fun onColorReady(color: Int) {
-                    setColors(color)
+                    _binding?.fragmentAlbumContent?.playAction?.applyColor(color)
                 }
             })
     }
 
-    private fun setColors(color: Int) {
-        _binding?.fragmentAlbumContent?.apply {
-            shuffleAction.applyColor(color)
-            playAction.applyOutlineColor(color)
+    private fun setEditMode(enabled: Boolean) {
+        sequenceAdapter.setEditMode(enabled)
+        binding.fragmentAlbumContent.editToolbar.isVisible = enabled
+        binding.fragmentAlbumContent.playAction.isVisible = !enabled
+        if (!enabled) {
+            binding.fragmentAlbumContent.selectionBarScroll.isVisible = false
+        }
+        requireActivity().invalidateOptionsMenu()
+    }
+
+    private fun finishEditModeAndSave() {
+        lifecycleScope.launch {
+            persistCurrentDraft(forceOverwriteBrokenManifest = false)
+            isDirtyInEditMode = false
+            setEditMode(false)
         }
     }
 
-    override fun onAlbumClick(albumId: Long, view: View) {
-        findNavController().navigate(
-            R.id.albumDetailsFragment,
-            bundleOf(EXTRA_ALBUM_ID to albumId),
-            null,
-            FragmentNavigatorExtras(
-                view to albumId.toString()
+    private fun persistCurrentDraft(forceOverwriteBrokenManifest: Boolean) {
+        val details = latestDetails ?: return
+        val draft = sequenceAdapter.exportDraftNodes(details.album.id)
+        lifecycleScope.launch {
+            val saved = detailsViewModel.saveStructure(
+                newName = workingAlbumName.ifBlank { details.album.name },
+                nodes = draft,
+                forceOverwriteBrokenManifest = forceOverwriteBrokenManifest
             )
+            if (saved) {
+                isDirtyInEditMode = false
+                libraryViewModel.reloadCuratedLibrary(syncDiskManifests = false)
+            }
+        }
+    }
+
+    private fun playUnrolledAlbum(
+        startFromEntryId: Long? = null,
+        startFromGroupId: Long? = null,
+        onlyGroupId: Long? = null,
+    ) {
+        val details = latestDetails ?: return
+        val (songs, unrolledItems) = ImportedQueueTracker.unroll(
+            details = details,
+            startFromEntryId = startFromEntryId,
+            startFromGroupId = startFromGroupId,
+            onlyGroupId = onlyGroupId
         )
+        if (songs.isEmpty()) {
+            requireContext().showToast(R.string.empty)
+            return
+        }
+        ImportedQueueTracker.setActiveUnrolledQueue(unrolledItems)
+        MusicPlayerRemote.openImportedAlbumQueue(songs)
+        detailsViewModel.recordPlayed()
+        libraryViewModel.reloadCuratedLibrary(syncDiskManifests = false)
+        refreshActivePlaybackHighlight()
+    }
+
+    override fun onPlayTrackEntry(entryId: Long) {
+        playUnrolledAlbum(startFromEntryId = entryId)
+    }
+
+    override fun onPlayFromGroup(groupId: Long) {
+        playUnrolledAlbum(startFromGroupId = groupId)
+    }
+
+    override fun onPlayOnlyGroup(groupId: Long) {
+        playUnrolledAlbum(onlyGroupId = groupId)
+    }
+
+    override fun onAddSongsToGroup(groupId: Long, groupName: String) {
+        openFolderPickerForAlbum(groupTempId = groupId, groupName = groupName)
+    }
+
+    private fun openFolderPickerForAlbum(groupTempId: Long?, groupName: String?) {
+        val details = latestDetails ?: return
+        pendingGroupTargetTempId = groupTempId
+        val mode = if (groupTempId != null) {
+            FolderSongPickerDialog.Mode.ADD_TO_GROUP
+        } else {
+            FolderSongPickerDialog.Mode.ADD_TO_ALBUM
+        }
+        FolderSongPickerDialog.newInstance(
+            treeUri = details.album.folderUri,
+            mode = mode,
+            groupId = groupTempId ?: -1L,
+            groupName = groupName
+        ).show(childFragmentManager, FolderSongPickerDialog.TAG)
+    }
+
+    override fun onRenameGroupRequested(groupId: Long, currentName: String) {
+        promptGroupName(prefill = currentName) { newName ->
+            sequenceAdapter.renameGroup(groupId, newName)
+        }
+    }
+
+    override fun onDeleteGroupRequested(groupId: Long, groupName: String, hasSongs: Boolean) {
+        if (!hasSongs) {
+            sequenceAdapter.removeGroup(groupId, keepSongs = true)
+            return
+        }
+        val choices = arrayOf(
+            getString(R.string.remove_group_keep_songs),
+            getString(R.string.remove_group_and_songs)
+        )
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("${getString(R.string.remove_group_title)}: $groupName")
+            .setItems(choices) { _, which ->
+                sequenceAdapter.removeGroup(groupId, keepSongs = (which == 0))
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
+    }
+
+    @SuppressLint("CheckResult")
+    override fun onPromptExactRepeat(currentRepeat: Int, onNewValue: (Int) -> Unit) {
+        materialDialog().show {
+            title(res = R.string.set_repeat_count)
+            input(
+                hintRes = R.string.repeat_count_hint,
+                prefill = currentRepeat.toString(),
+                inputType = InputType.TYPE_CLASS_NUMBER
+            ) { _, text ->
+                val parsed = text.toString().trim().toIntOrNull()
+                if (parsed != null) {
+                    onNewValue(
+                        parsed.coerceIn(
+                            AlbumManifestCodec.MIN_REPEAT,
+                            AlbumManifestCodec.MAX_REPEAT
+                        )
+                    )
+                    if (!sequenceAdapter.isEditMode) {
+                        persistCurrentDraft(forceOverwriteBrokenManifest = false)
+                    }
+                }
+            }
+            positiveButton(android.R.string.ok)
+            negativeButton(R.string.action_cancel)
+        }
+    }
+
+    override fun onToggleGroupCollapsedInNormalMode(groupId: Long, collapsed: Boolean) {
+        detailsViewModel.toggleGroupCollapsed(groupId, collapsed)
+    }
+
+    override fun onSelectionChanged(selectedCount: Int, hasGroupedSelection: Boolean) {
+        binding.fragmentAlbumContent.selectionBarScroll.isVisible =
+            sequenceAdapter.isEditMode && selectedCount > 0
+        binding.fragmentAlbumContent.selectionCountText.text =
+            getString(R.string.x_selected, selectedCount)
+        binding.fragmentAlbumContent.bulkUngroupButton.isVisible = hasGroupedSelection
+    }
+
+    override fun onDraftMutated() {
+        isDirtyInEditMode = true
+        binding.fragmentAlbumContent.emptySequenceText.isVisible = sequenceAdapter.itemCount == 0
+    }
+
+    @SuppressLint("CheckResult")
+    private fun promptGroupName(prefill: String, onConfirmed: (String) -> Unit) {
+        materialDialog().show {
+            title(res = R.string.new_group)
+            input(
+                hintRes = R.string.group_name_hint,
+                prefill = prefill
+            ) { _, text ->
+                val clean = text.toString().trim().ifEmpty { "Group" }
+                onConfirmed(clean)
+            }
+            positiveButton(android.R.string.ok)
+            negativeButton(R.string.action_cancel)
+        }
+    }
+
+    @SuppressLint("CheckResult")
+    private fun showRenameAlbumDialog() {
+        val current = workingAlbumName.ifBlank { latestDetails?.album?.name.orEmpty() }
+        materialDialog().show {
+            title(res = R.string.rename_album)
+            input(
+                hintRes = R.string.album_name_hint,
+                prefill = current
+            ) { _, text ->
+                val updated = text.toString().trim()
+                if (updated.isNotEmpty()) {
+                    workingAlbumName = updated
+                    binding.albumTitle.text = updated
+                    isDirtyInEditMode = true
+                    if (!sequenceAdapter.isEditMode) {
+                        persistCurrentDraft(forceOverwriteBrokenManifest = false)
+                    }
+                }
+            }
+            positiveButton(android.R.string.ok)
+            negativeButton(R.string.action_cancel)
+        }
+    }
+
+    private fun showRemoveAlbumDialog() {
+        val details = latestDetails ?: return
+        val choices = arrayOf(
+            getString(R.string.remove_album_keep_txt),
+            getString(R.string.remove_album_delete_txt)
+        )
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("${getString(R.string.remove_album)}: ${details.album.name}")
+            .setItems(choices) { _, which ->
+                lifecycleScope.launch {
+                    detailsViewModel.removeAlbum(deleteManifestOnDisk = (which == 1))
+                    libraryViewModel.reloadCuratedLibrary(syncDiskManifests = false)
+                    if (isAdded) {
+                        findNavController().navigateUp()
+                    }
+                }
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
     }
 
     override fun onCreateMenu(menu: Menu, inflater: MenuInflater) {
         inflater.inflate(R.menu.menu_album_detail, menu)
-        val sortOrder = menu.findItem(R.id.action_sort_order)
-        setUpSortOrderMenu(sortOrder.subMenu!!)
+        val editItem = menu.findItem(R.id.action_toggle_edit_album)
+        if (sequenceAdapter.isEditMode) {
+            editItem.setIcon(R.drawable.ic_save)
+            editItem.setTitle(R.string.done_editing)
+        } else {
+            editItem.setIcon(R.drawable.ic_edit)
+            editItem.setTitle(R.string.edit_album)
+        }
         ToolbarContentTintHelper.handleOnCreateOptionsMenu(
             requireContext(),
             binding.toolbar,
@@ -348,110 +546,87 @@ class AlbumDetailsFragment : AbsMainActivityFragment(R.layout.fragment_album_det
     }
 
     override fun onMenuItemSelected(item: MenuItem): Boolean {
-        return handleSortOrderMenuItem(item)
-    }
-
-    private fun handleSortOrderMenuItem(item: MenuItem): Boolean {
-        var sortOrder: String? = null
-        val songs = simpleSongAdapter.dataSet
+        val details = latestDetails
         when (item.itemId) {
-            android.R.id.home -> findNavController().navigateUp()
-            R.id.action_play_next -> {
-                MusicPlayerRemote.playNext(songs)
-                return true
-            }
-
-            R.id.action_add_to_current_playing -> {
-                MusicPlayerRemote.enqueue(songs)
-                return true
-            }
-
-            R.id.action_add_to_playlist -> {
-                lifecycleScope.launch(Dispatchers.IO) {
-                    val playlists = get<RealRepository>().fetchPlaylists()
-                    withContext(Dispatchers.Main) {
-                        AddToPlaylistDialog.create(playlists, songs)
-                            .show(childFragmentManager, "ADD_PLAYLIST")
-                    }
+            android.R.id.home -> {
+                if (sequenceAdapter.isEditMode) {
+                    finishEditModeAndSave()
+                } else {
+                    findNavController().navigateUp()
                 }
                 return true
             }
-
-            R.id.action_delete_from_device -> {
-                DeleteSongsDialog.create(songs).show(childFragmentManager, "DELETE_SONGS")
+            R.id.action_toggle_edit_album -> {
+                if (sequenceAdapter.isEditMode) {
+                    finishEditModeAndSave()
+                } else {
+                    setEditMode(true)
+                }
                 return true
             }
-
-            R.id.action_tag_editor -> {
-                val intent = Intent(requireContext(), AlbumTagEditorActivity::class.java)
-                intent.putExtra(AbsTagEditorActivity.EXTRA_ID, album.id)
-                val options = ActivityOptions.makeSceneTransitionAnimation(
-                    requireActivity(),
-                    binding.albumCoverContainer,
-                    "${getString(R.string.transition_album_art)}_${album.id}"
-                )
-                startActivity(
-                    intent, options.toBundle()
-                )
+            R.id.action_add_songs_to_album -> {
+                openFolderPickerForAlbum(groupTempId = null, groupName = null)
                 return true
             }
-
-            R.id.action_sort_order_title -> sortOrder = SONG_A_Z
-            R.id.action_sort_order_title_desc -> sortOrder = SONG_Z_A
-            R.id.action_sort_order_track_list -> sortOrder = SONG_TRACK_LIST
-            R.id.action_sort_order_artist_song_duration -> sortOrder = SONG_DURATION
+            R.id.action_rename_album -> {
+                showRenameAlbumDialog()
+                return true
+            }
+            R.id.action_reload_manifest -> {
+                detailsViewModel.syncFromManifest(force = true)
+                return true
+            }
+            R.id.action_play_next -> {
+                if (details != null) {
+                    val (songs, _) = ImportedQueueTracker.unroll(details)
+                    if (songs.isNotEmpty()) MusicPlayerRemote.playNext(songs)
+                }
+                return true
+            }
+            R.id.action_add_to_current_playing -> {
+                if (details != null) {
+                    val (songs, _) = ImportedQueueTracker.unroll(details)
+                    if (songs.isNotEmpty()) MusicPlayerRemote.enqueue(songs)
+                }
+                return true
+            }
+            R.id.action_remove_imported_album -> {
+                showRemoveAlbumDialog()
+                return true
+            }
         }
-        if (sortOrder != null) {
-            item.isChecked = true
-            setSaveSortOrder(sortOrder)
-        }
-        return true
+        return false
     }
 
-    private fun setUpSortOrderMenu(sortOrder: SubMenu) {
-        when (savedSortOrder) {
-            SONG_A_Z -> sortOrder.findItem(R.id.action_sort_order_title).isChecked = true
-            SONG_Z_A -> sortOrder.findItem(R.id.action_sort_order_title_desc).isChecked = true
-            SONG_TRACK_LIST ->
-                sortOrder.findItem(R.id.action_sort_order_track_list).isChecked = true
-
-            SONG_DURATION ->
-                sortOrder.findItem(R.id.action_sort_order_artist_song_duration).isChecked = true
+    private fun refreshActivePlaybackHighlight() {
+        val active = ImportedQueueTracker.activeItem()
+        if (active != null && active.albumId == arguments.extraAlbumId) {
+            sequenceAdapter.setActivePlaybackIds(active.entryId, active.groupId)
+        } else {
+            sequenceAdapter.setActivePlaybackIds(null, null)
         }
     }
 
-    private fun setSaveSortOrder(sortOrder: String) {
-        PreferenceUtil.albumDetailSongSortOrder = sortOrder
-        val songs = when (sortOrder) {
-            SONG_TRACK_LIST -> album.songs.sortedWith { o1, o2 ->
-                o1.trackNumber.compareTo(
-                    o2.trackNumber
-                )
-            }
+    override fun onPlayingMetaChanged() {
+        super.onPlayingMetaChanged()
+        refreshActivePlaybackHighlight()
+    }
 
-            SONG_A_Z -> {
-                val collator = Collator.getInstance()
-                album.songs.sortedWith { o1, o2 -> collator.compare(o1.title, o2.title) }
-            }
+    override fun onQueueChanged() {
+        super.onQueueChanged()
+        refreshActivePlaybackHighlight()
+    }
 
-            SONG_Z_A -> {
-                val collator = Collator.getInstance()
-                album.songs.sortedWith { o1, o2 -> collator.compare(o2.title, o1.title) }
-            }
-
-            SONG_DURATION -> album.songs.sortedWith { o1, o2 ->
-                o1.duration.compareTo(
-                    o2.duration
-                )
-            }
-
-            else -> throw IllegalArgumentException("invalid $sortOrder")
+    override fun onResume() {
+        super.onResume()
+        if (!sequenceAdapter.isEditMode) {
+            detailsViewModel.syncFromManifest(force = false)
         }
-        album = album.copy(songs = songs)
-        simpleSongAdapter.swapDataSet(album.songs)
+        refreshActivePlaybackHighlight()
     }
 
     override fun onDestroyView() {
+        mainActivity.removeMusicServiceEventListener(this)
         super.onDestroyView()
         _binding = null
     }

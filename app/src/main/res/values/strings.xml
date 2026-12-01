@@ -510,6 +510,42 @@
     <string name="pref_save_last_directory_summary">When switching to folder view, restore last used directory</string>
     <string name="pref_save_last_directory_title">Save Last Directory</string>
     <string name="go_to_artist">Go to artist</string>
+    <string name="import_album">Import Album</string>
+    <string name="no_imported_albums">No imported albums yet</string>
+    <string name="sort_order_last_played">Last played</string>
+    <string name="sort_order_date_imported">Date imported</string>
+    <string name="album_name_hint">Album name</string>
+    <string name="group_name_hint">Group name</string>
+    <string name="new_group">New Group</string>
+    <string name="add_songs">Add Songs</string>
+    <string name="edit_album">Edit</string>
+    <string name="done_editing">Done</string>
+    <string name="reload_manifest">Reload from .txt</string>
+    <string name="rename_album">Rename album</string>
+    <string name="remove_album">Remove album</string>
+    <string name="remove_album_keep_txt">Remove from app only (keep .txt in folder)</string>
+    <string name="remove_album_delete_txt">Remove from app and delete .txt file</string>
+    <string name="remove_group_title">Remove group</string>
+    <string name="remove_group_keep_songs">Remove group only (keep songs)</string>
+    <string name="remove_group_and_songs">Remove group and its songs</string>
+    <string name="set_repeat_count">Set repeat count (0–99)</string>
+    <string name="repeat_count_hint">Repeat times (0 = skip)</string>
+    <string name="create_group_from_selected">Group</string>
+    <string name="move_to_group">Move to Group</string>
+    <string name="ungroup_selected">Ungroup</string>
+    <string name="duplicate_selected">Duplicate</string>
+    <string name="batch_set_repeat">Repeat</string>
+    <string name="remove_selected">Remove</string>
+    <string name="drag_songs_here_to_group">Drag songs above to put in this group</string>
+    <string name="import_subfolder_as_group">As Group</string>
+    <string name="existing_manifests_found_title">Import from folder</string>
+    <string name="create_new_album_in_folder">Create new album in this folder…</string>
+    <string name="play_from_group">Play album from this group</string>
+    <string name="play_only_group">Play only this group</string>
+    <string name="add_songs_to_group">Add songs to group</string>
+    <string name="overwrite_manifest">Overwrite .txt</string>
+    <string name="track_groups_header">Track Groups</string>
+    <string name="imported_albums_backup">Imported Albums</string>
 
     <!-- The following strings are unused but kept as non-translatable to resolve ExtraTranslation lint errors in 45+ languages without bulk-editing them. -->
     <string name="buy_now" translatable="false" />

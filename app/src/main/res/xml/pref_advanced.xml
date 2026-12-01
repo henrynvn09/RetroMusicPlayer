@@ -7,6 +7,7 @@
         android:layout="@layout/list_item_view"
         android:summary="@string/pref_summary_blacklist"
         android:title="@string/pref_header_blacklist"
+        app:isPreferenceVisible="false"
         app:icon="@drawable/ic_music_note_off" />
 
     <code.name.monkey.appthemehelper.common.prefs.supportv7.ATESwitchPreference
@@ -14,10 +15,12 @@
         android:key="whitelist_music"
         android:layout="@layout/list_item_view_switch"
         android:summary="@string/pref_summary_whitelist"
-        android:title="@string/pref_title_whitelist" />
+        android:title="@string/pref_title_whitelist"
+        app:isPreferenceVisible="false" />
 
     <code.name.monkey.appthemehelper.common.prefs.supportv7.ATEPreferenceCategory
         android:layout="@layout/preference_category_title"
+        app:isPreferenceVisible="false"
         android:title="@string/pref_header_playlists">
 
         <code.name.monkey.appthemehelper.common.prefs.supportv7.ATEListPreference
@@ -76,6 +79,7 @@
             android:layout="@layout/list_item_view_switch"
             android:summary="@string/pref_save_last_directory_summary"
             android:title="@string/pref_save_last_directory_title"
+            app:isPreferenceVisible="false"
             app:icon="@drawable/ic_screen_lock_portrait" />
 
 

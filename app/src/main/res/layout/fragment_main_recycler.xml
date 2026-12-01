@@ -53,6 +53,17 @@
             android:textAppearance="@style/TextViewHeadline5"
             android:textColor="?android:attr/textColorSecondary"
             tools:visibility="visible" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/emptyButton"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="@string/import_album"
+            android:visibility="gone"
+            app:icon="@drawable/ic_add"
+            tools:visibility="visible" />
     </LinearLayout>
 
     <com.google.android.material.floatingactionbutton.FloatingActionButton

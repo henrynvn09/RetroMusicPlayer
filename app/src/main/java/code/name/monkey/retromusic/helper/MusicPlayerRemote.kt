@@ -229,7 +229,14 @@ object MusicPlayerRemote : KoinComponent {
         doOpenQueue(queue, startPosition, startPlaying, shuffleMode)
     }
 
+    @JvmStatic
+    fun openImportedAlbumQueue(queue: List<Song>, startPosition: Int = 0) {
+        musicService?.openQueue(queue, startPosition, true)
+        setShuffleMode(MusicService.SHUFFLE_MODE_NONE)
+    }
+
     private fun doOpenQueue(queue: List<Song>, startPosition: Int, startPlaying: Boolean, shuffleMode: Int) {
+        ImportedQueueTracker.clear()
         if (!tryToHandleOpenPlayingQueue(
                 queue,
                 startPosition,

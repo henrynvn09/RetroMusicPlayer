@@ -139,38 +139,15 @@ object PreferenceUtil {
     private val sharedPreferences = PreferenceManager.getDefaultSharedPreferences(App.getContext())
 
     val defaultCategories = listOf(
-        CategoryInfo(CategoryInfo.Category.Home, true),
-        CategoryInfo(CategoryInfo.Category.Songs, true),
         CategoryInfo(CategoryInfo.Category.Albums, true),
         CategoryInfo(CategoryInfo.Category.Artists, true),
-        CategoryInfo(CategoryInfo.Category.Playlists, true),
-        CategoryInfo(CategoryInfo.Category.Genres, false),
-        CategoryInfo(CategoryInfo.Category.Folder, false),
-        CategoryInfo(CategoryInfo.Category.Search, false)
+        CategoryInfo(CategoryInfo.Category.Songs, true),
+        CategoryInfo(CategoryInfo.Category.Settings, true),
     )
 
     var libraryCategory: List<CategoryInfo>
-        get() {
-            val gson = Gson()
-            val collectionType = object : TypeToken<List<CategoryInfo>>() {}.type
-
-            val data = sharedPreferences.getStringOrDefault(
-                LIBRARY_CATEGORIES,
-                gson.toJson(defaultCategories, collectionType)
-            )
-            return try {
-                Gson().fromJson(data, collectionType)
-            } catch (e: JsonSyntaxException) {
-                e.printStackTrace()
-                return defaultCategories
-            }
-        }
-        set(value) {
-            val collectionType = object : TypeToken<List<CategoryInfo?>?>() {}.type
-            sharedPreferences.edit {
-                putString(LIBRARY_CATEGORIES, Gson().toJson(value, collectionType))
-            }
-        }
+        get() = defaultCategories
+        set(_) {}
 
     fun registerOnSharedPreferenceChangedListener(
         listener: OnSharedPreferenceChangeListener,
@@ -272,7 +249,7 @@ object PreferenceUtil {
     var albumSortOrder
         get() = sharedPreferences.getStringOrDefault(
             ALBUM_SORT_ORDER,
-            AlbumSortOrder.ALBUM_A_Z
+            AlbumSortOrder.ALBUM_LAST_PLAYED
         )
         set(value) = sharedPreferences.edit {
             putString(ALBUM_SORT_ORDER, value)
@@ -332,7 +309,7 @@ object PreferenceUtil {
 
     val isVolumeVisibilityMode
         get() = sharedPreferences.getBoolean(
-            TOGGLE_VOLUME, false
+            TOGGLE_VOLUME, true
         )
 
     var isInitializedBlacklist

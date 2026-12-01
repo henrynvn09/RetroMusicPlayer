@@ -2,29 +2,28 @@
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <item
-        android:id="@+id/action_sort_order"
-        android:icon="@drawable/ic_sort"
-        android:title="@string/sort_order"
-        app:showAsAction="ifRoom">
-        <menu>
-            <group android:checkableBehavior="single">
+        android:id="@+id/action_toggle_edit_album"
+        android:icon="@drawable/ic_edit"
+        android:title="@string/edit_album"
+        app:showAsAction="always" />
 
-                <item
-                    android:id="@+id/action_sort_order_title"
-                    android:title="@string/sort_order_a_z" />
-                <item
-                    android:id="@+id/action_sort_order_title_desc"
-                    android:title="@string/sort_order_z_a" />
-                <item
-                    android:id="@+id/action_sort_order_track_list"
-                    android:title="@string/track_list" />
-                <item
-                    android:id="@+id/action_sort_order_artist_song_duration"
-                    android:title="@string/song_duration" />
+    <item
+        android:id="@+id/action_add_songs_to_album"
+        android:icon="@drawable/ic_add"
+        android:title="@string/add_songs"
+        app:showAsAction="never" />
 
-            </group>
-        </menu>
-    </item>
+    <item
+        android:id="@+id/action_rename_album"
+        android:title="@string/rename_album"
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/action_reload_manifest"
+        android:icon="@drawable/ic_refresh"
+        android:title="@string/reload_manifest"
+        app:showAsAction="never" />
+
     <item
         android:id="@+id/action_play_next"
         android:title="@string/action_play_next"
@@ -36,19 +35,9 @@
         app:showAsAction="never" />
 
     <item
-        android:id="@+id/action_add_to_playlist"
-        android:title="@string/action_add_to_playlist"
-        app:showAsAction="never" />
-
-    <item
-        android:id="@+id/action_tag_editor"
-        android:icon="@drawable/ic_edit"
-        android:title="@string/action_tag_editor"
-        app:showAsAction="ifRoom" />
-
-    <item
-        android:id="@+id/action_delete_from_device"
-        android:title="@string/action_delete_from_device"
+        android:id="@+id/action_remove_imported_album"
+        android:icon="@drawable/ic_delete"
+        android:title="@string/remove_album"
         app:showAsAction="never" />
 
 </menu>

@@ -100,7 +100,15 @@ open class MiniPlayerFragment : AbsMusicServiceFragment(R.layout.fragment_mini_p
 
         // Format artist names using ArtistSeparator
         val formattedArtistName = ArtistSeparator.split(song.artistName).joinToString(", ")
-        val text = formattedArtistName.toSpannable()
+        val repeatBadge = code.name.monkey.retromusic.helper.ImportedQueueTracker
+            .activeItem()
+            ?.progressBadge()
+        val subtitleStr = if (!repeatBadge.isNullOrBlank()) {
+            if (formattedArtistName.isNotBlank()) "$formattedArtistName • $repeatBadge" else repeatBadge
+        } else {
+            formattedArtistName
+        }
+        val text = subtitleStr.toSpannable()
         text.setSpan(ForegroundColorSpan(textColorSecondary()), 0, text.length, 0)
 
         builder.append(title).append(" • ").append(text)

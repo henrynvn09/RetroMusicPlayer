@@ -22,19 +22,21 @@ import java.text.Collator
 data class Artist(
     val id: Long,
     val albums: List<Album>,
-    val isAlbumArtist: Boolean = false
+    val isAlbumArtist: Boolean = false,
+    val explicitSongs: List<Song>? = null,
+    val explicitName: String? = null,
 ) {
     constructor(
         artistName: String,
         albums: List<Album>,
         isAlbumArtist: Boolean = false
-    ) : this(albums[0].artistId, albums, isAlbumArtist) {
+    ) : this(albums.firstOrNull()?.artistId ?: -1L, albums, isAlbumArtist, explicitName = artistName) {
         name = artistName
     }
 
     var name: String = "-"
         get() {
-            val name = if (isAlbumArtist) getAlbumArtistName()
+            val name = explicitName ?: if (isAlbumArtist) getAlbumArtistName()
             else getArtistName()
             return when {
                 MusicUtil.isVariousArtists(name) ->
@@ -49,6 +51,7 @@ data class Artist(
 
     val songCount: Int
         get() {
+            if (explicitSongs != null) return explicitSongs.size
             var songCount = 0
             for (album in albums) {
                 songCount += album.songCount
@@ -60,7 +63,7 @@ data class Artist(
         get() = albums.size
 
     val songs: List<Song>
-        get() = albums.flatMap { it.songs }
+        get() = explicitSongs ?: albums.flatMap { it.songs }
 
     val sortedSongs: List<Song>
         get() {
