@@ -1,3 +1,32 @@
+## How This Fork Differs from Upstream RetroMusicPlayer
+
+This fork turns RetroMusicPlayer into a **curated, folder-imported playback program player** with per-track and named-group repeat sequences, bi-directionally synced with plain-text manifest files inside each folder.
+
+### What's Different
+- **Fixed 4-Tab Layout**: Bottom navigation is locked to **1. Albums → 2. Artists → 3. Songs → 4. Settings** (`For You`, `Playlists`, `Genres`, and `Folders` tabs and related settings/menus are removed).
+- **Curated Library Scope**: Instead of scanning every audio file on the device, **Albums**, **Artists**, **Songs**, and **Search** only show tracks belonging to albums you explicitly import via **+ Import Album** (sorted by **Last Played** by default).
+- **Ordered Multi-Index Track Entries & Named Track Groups**:
+  - Pick a folder via Android's folder picker (`SAF`), select tracks in tap order (the same song can appear at multiple indices), or import subfolders directly as groups.
+  - Tap **Edit** (top-right) inside an album to set **per-track and per-group repeat counts (`0–99`, where `0` skips)**, drag via left-side `⋮⋮` handles to reorder or move tracks into/out of bounded groups, or multi-select for bulk **Group / Move / Ungroup / Duplicate / Set Repeat / Remove**.
+- **Bi-Directional `<album-name>.txt` Folder Manifest Sync**:
+  - Every imported album stays in sync with `<album-name>.txt` inside its source folder so you can edit sequences on PC or phone and import pre-existing `.txt` manifests in one tap:
+    ```text
+    Song1,2
+    Song3,8
+    [Warmup
+    Song5,1
+    Song6,4
+    ],6
+    ```
+  - External `.txt` edits reload automatically on resume/open; syntax errors warn with the line number without overwriting your file.
+- **Unrolled Repeat Playback & Default Volume Slider**:
+  - Playing an imported album unrolls all track/group repeats into the queue (Shuffle off), highlights the exact active entry index, shows `Group (pass/total) • Rep (cur/total)` progress in the Mini Player / Now Playing / Queue, and enables the **Now Playing volume slider** below the playback controls by default.
+  - Playing directly from **Artists** or **Songs** plays tracks normally at `×1`.
+
+See [CONTEXT.md](CONTEXT.md) and [docs/adr/](docs/adr/) for the domain glossary and architecture decisions.
+
+---
+
 <p align="center">
   <a href="https://retromusic.app">
     <img src="app\src\main\ic_launcher-web.png" height="128">
